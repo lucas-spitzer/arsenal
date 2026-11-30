@@ -17,6 +17,13 @@ def test_sanitize_upload_filename_strips_directory_components() -> None:
     assert sanitize_upload_filename("folder/report.pdf") == "report.pdf"
 
 
+def test_sanitize_upload_filename_keeps_a_plus() -> None:
+    assert (
+        sanitize_upload_filename("CompTIA Security+ 701 Last Minute Guide.json")
+        == "CompTIA Security+ 701 Last Minute Guide.json"
+    )
+
+
 def test_sanitize_upload_filename_rejects_empty_name() -> None:
     with pytest.raises(SourceUploadValidationError):
         sanitize_upload_filename("../")

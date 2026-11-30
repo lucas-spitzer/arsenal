@@ -184,14 +184,13 @@ export type KnowledgeHome =
 
 export function createKnowledgeProject(
   workspaceId: string,
-  input: { title: string; notes: string; files: File[]; home: KnowledgeHome },
+  input: { title: string; files: File[]; home: KnowledgeHome },
 ): Promise<KnowledgeProjectDetail> {
   const form = new FormData()
   form.set('title', input.title)
   if (input.home.kind === 'book') form.set('source_id', input.home.sourceId)
   else if (input.home.kind === 'lesson') form.set('lesson_id', input.home.lessonId)
   else form.set('many_classes', 'true')
-  form.set('raw_notes', input.files.length > 0 ? '' : input.notes)
   for (const file of input.files) form.append('file', file)
   return postForm(`/workspaces/${workspaceId}/knowledge-projects`, form)
 }

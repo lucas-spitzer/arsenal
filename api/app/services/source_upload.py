@@ -8,7 +8,7 @@ from app.knowledge.structured_notes import StructuredNotesError, require_structu
 
 PDF_MAGIC = b"%PDF-"
 MAX_FILENAME_LENGTH = 255
-_INVALID_FILENAME_CHARS = re.compile(r"[^\w.\- ()]")
+_INVALID_FILENAME_CHARS = re.compile(r"[^\w.\- ()+]")
 
 
 class SourceUploadValidationError(ValueError):

@@ -9,6 +9,45 @@ from app.knowledge.structured_notes import StructuredNotesError, parse_structure
 FIXTURE = Path(__file__).parent / "fixtures" / "warfighting-chapter-1.json"
 
 
+def test_a_repeated_abbreviation_keeps_the_first_and_adds_a_new_title() -> None:
+    notes = parse_structured_notes(
+        json.dumps(
+            {
+                "abbreviations": [
+                    {"abbreviation": "MAC", "title": "Media Access Control", "definition": "A hardware address."},
+                    {"abbreviation": "MAC", "title": "Message Authentication Code", "definition": "A tag on a message."},
+                    {"abbreviation": "MAC", "title": "Media Access Control", "definition": "A hardware address."},
+                ],
+            },
+        ),
+    )
+    assert notes is not None
+    assert len(notes.entries) == 1
+    assert notes.entries[0]["label"] == "MAC"
+    assert notes.entries[0]["definition"] == "A hardware address."
+    assert notes.entries[0]["aliases"] == ["Media Access Control", "Message Authentication Code"]
+
+
+def test_lists_is_read_the_same_way_as_key_lists() -> None:
+    notes = parse_structured_notes(
+        json.dumps(
+            {
+                "lists": [
+                    {
+                        "concept": "The three MAGTFs",
+                        "overview": "Marine air-ground task forces by size.",
+                        "items": [{"name": "MEF", "details": "The largest."}],
+                    },
+                ],
+            },
+        ),
+    )
+    assert notes is not None
+    assert notes.entries[0]["entry_kind"] == "list"
+    assert notes.entries[0]["label"] == "The three MAGTFs"
+    assert notes.entries[0]["items"][0]["name"] == "MEF"
+
+
 def test_warfighting_notes_become_terms_and_lists() -> None:
     notes = parse_structured_notes(FIXTURE.read_text())
     assert notes is not None

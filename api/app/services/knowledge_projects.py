@@ -1,4 +1,4 @@
-"""Create a knowledge project and queue its structure and draft runs."""
+"""Create a knowledge project from a JSON upload and queue its draft runs."""
 
 from __future__ import annotations
 
@@ -50,9 +50,7 @@ from app.qngen.stages.quiz_gen import QuizGenStage
 from app.qngen.stages.scenario_gen import ScenarioGenStage
 from app.pipeline import (
     KNOWLEDGE_DRAFT_TARGET,
-    KNOWLEDGE_STRUCTURE_TARGET,
     build_knowledge_draft_pipeline,
-    build_knowledge_structure_pipeline,
 )
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.production_runs import ProductionRunRepository
@@ -60,8 +58,7 @@ from app.repositories.wiki_entries import WikiEntryRepository
 from app.repositories.wiki_ingest_batches import WikiIngestBatchRepository
 from app.services.queue import enqueue_knowledge_run
 from app.services.supabase_storage import SupabaseStorageClient
-from app.services.source_upload import sanitize_upload_filename
-from app.services.wiki_transcription import validate_note_attachment
+from app.services.source_upload import SourceUploadValidationError, sanitize_upload_filename
 
 logger = logging.getLogger(__name__)
 
@@ -155,137 +152,56 @@ class KnowledgeProjectService:
         cleaned_title = " ".join(title.split())
         if not cleaned_title:
             raise KnowledgeProjectError("Give the project a title.")
-        notes = raw_notes.strip()
-        has_file = bool(content)
-        structured = _structured_upload(filename, content_type, content) if has_file else None
+        text, stored_name, payload = _require_json_upload(
+            raw_notes=raw_notes,
+            filename=filename,
+            content_type=content_type,
+            content=content,
+        )
         named_images = images or {}
-        if named_images and structured is None:
-            raise KnowledgeProjectError("Images can only be uploaded with JSON notes.")
-        if structured is not None:
-            parsed = require_structured_notes(structured[0], filename=structured[1])
-            try:
-                require_question_images(
-                    parsed.questions,
-                    named_images,
-                    max_bytes=self.settings.study_material.max_file_bytes,
-                )
-            except KnowledgeUploadError as exc:
-                raise KnowledgeProjectError(str(exc)) from exc
-        if has_file and notes:
-            raise KnowledgeProjectError("Upload a notes file or paste notes, not both.")
-        if not has_file and not notes:
-            raise KnowledgeProjectError("Upload a notes file or paste notes.")
-        if notes and len(notes) > self.settings.wiki_authoring.max_notes_chars:
-            raise KnowledgeProjectError("Notes are too long.")
+        parsed = require_structured_notes(text, filename=stored_name)
+        try:
+            require_question_images(
+                parsed.questions,
+                named_images,
+                max_bytes=self.settings.study_material.max_file_bytes,
+            )
+        except KnowledgeUploadError as exc:
+            raise KnowledgeProjectError(str(exc)) from exc
         if source.get("source_kind", "document") != "document":
             raise KnowledgeProjectError("The book must be a document source.")
         if source.get("status") != "ready":
             raise KnowledgeProjectError("Choose a source that has finished ingest.")
 
-        attachment = None
-        if has_file and structured is None:
-            assert content is not None
-            attachment = validate_note_attachment(
-                order=0,
-                filename=filename,
-                content_type=content_type,
-                content=content,
-                max_bytes=self.settings.wiki_authoring.max_attachment_bytes,
+        try:
+            project = await self.projects.create(
+                {
+                    "workspace_id": workspace_id,
+                    "owner_id": owner_id,
+                    "source_id": source["id"],
+                    "title": cleaned_title,
+                    "status": "composing",
+                    "raw_notes": text,
+                    "notes_filename": stored_name,
+                    "notes_mime_type": "application/json",
+                    "notes_byte_size": len(payload),
+                },
             )
-
-        project = await self.projects.create(
-            {
-                "workspace_id": workspace_id,
-                "owner_id": owner_id,
-                "source_id": source["id"],
-                "title": cleaned_title,
-                "status": "composing" if structured is not None else "structuring",
-                "raw_notes": structured[0] if structured is not None else notes,
-                "notes_filename": structured[1] if structured is not None else (attachment.filename if attachment else None),
-                "notes_mime_type": (
-                    "application/json" if structured is not None else (attachment.mime_type if attachment else None)
-                ),
-                "notes_byte_size": len(content) if content is not None and (structured is not None or attachment) else None,
-            },
-        )
-        project_id = str(project["id"])
-        if structured is not None:
             return await self._commit_structured_project(
                 project,
                 source=source,
                 workspace_slug=workspace_slug,
-                filename=structured[1],
-                text=structured[0],
-                content=content or b"",
+                filename=stored_name,
+                text=text,
+                content=payload,
                 images=named_images,
                 storage=storage,
             )
-        run = await self.production_runs.create(
-            {
-                "workspace_id": workspace_id,
-                "owner_id": owner_id,
-                "label": cleaned_title,
-                "source_ids": [source["id"]],
-                "target_artifacts": [KNOWLEDGE_STRUCTURE_TARGET],
-                "pipeline": build_knowledge_structure_pipeline(),
-                "status": "queued",
-            },
-        )
-        run_id = str(run["id"])
-        notes_path = None
-        batch_attachments: list[dict[str, Any]] = []
-        if attachment and content is not None:
-            notes_path = knowledge_notes_path(workspace_slug, project_id, attachment.filename)
-            batch_attachments.append(
-                {
-                    "order": 0,
-                    "filename": attachment.filename,
-                    "mime_type": attachment.mime_type,
-                    "storage_path": notes_path,
-                    "byte_size": len(content),
-                },
-            )
-
-        try:
-            if notes_path and content is not None and attachment is not None:
-                await storage.upload(
-                    bucket=self.settings.sources_bucket,
-                    path=notes_path,
-                    content=content,
-                    content_type=attachment.mime_type,
-                    upsert=True,
-                )
-            await self.batches.insert(
-                {
-                    "workspace_id": workspace_id,
-                    "source_id": source["id"],
-                    "production_run_id": run_id,
-                    "title": cleaned_title,
-                    "raw_notes": notes,
-                    "status": "transcribed" if notes else "transcribing",
-                    "entries": [],
-                    "unparsed_fragments": [],
-                    "attachments": batch_attachments,
-                },
-            )
-            updated = await self.projects.update(
-                project_id,
-                {
-                    "structure_run_id": run_id,
-                    "notes_storage_path": notes_path,
-                    "error": None,
-                },
-            )
-            enqueue_knowledge_run(self.settings, run_id, "structure")
+        except KnowledgeProjectError:
+            raise
         except Exception as exc:
-            logger.exception("Failed to start knowledge structure for %s", project_id)
-            await self.production_runs.update(run_id, {"status": "failed", "error": str(exc)})
-            await self.projects.update(
-                project_id,
-                {"status": "failed", "structure_run_id": run_id, "error": "Could not queue structuring."},
-            )
-            raise KnowledgeProjectError("Structuring could not be queued. Is Redis running?") from exc
-        return updated or project
+            logger.exception("Failed to import book JSON")
+            raise KnowledgeProjectError("Could not import the JSON.") from exc
 
     async def _create_lesson_questions(
         self,
@@ -314,25 +230,12 @@ class KnowledgeProjectService:
         cleaned_title = " ".join(title.split())
         if not cleaned_title:
             raise KnowledgeProjectError("Give the project a title.")
-        notes_text = raw_notes.strip()
-        has_file = bool(content)
-        if has_file and notes_text:
-            raise KnowledgeProjectError("Upload a question pack or paste one, not both.")
-        if not has_file and not notes_text:
-            raise KnowledgeProjectError("Upload a question pack or paste one.")
-        if notes_text and len(notes_text) > self.settings.wiki_authoring.max_notes_chars:
-            raise KnowledgeProjectError("Notes are too long.")
-
-        if has_file:
-            structured = _structured_upload(filename, content_type, content)
-            if structured is None:
-                raise KnowledgeProjectError("A class takes a JSON question pack. Other files belong on a book.")
-            text, stored_name = structured
-            payload = content or b""
-        else:
-            stored_name = "questions.json"
-            text = notes_text
-            payload = notes_text.encode()
+        text, stored_name, payload = _require_json_upload(
+            raw_notes=raw_notes,
+            filename=filename,
+            content_type=content_type,
+            content=content,
+        )
 
         try:
             parsed = require_structured_notes(text, filename=stored_name)
@@ -376,23 +279,24 @@ class KnowledgeProjectService:
         except KnowledgeUploadError as exc:
             raise KnowledgeProjectError(str(exc)) from exc
 
-        project = await self.projects.create(
-            {
-                "workspace_id": workspace_id,
-                "owner_id": owner_id,
-                "source_id": None,
-                "lesson_id": None if lesson is None else lesson["id"],
-                "title": cleaned_title,
-                "status": "ready",
-                "raw_notes": text,
-                "notes_filename": stored_name,
-                "notes_mime_type": "application/json",
-                "notes_byte_size": len(payload),
-            },
-        )
-        project_id = str(project["id"])
-        path = knowledge_notes_path(workspace_slug, project_id, stored_name)
+        project_id = ""
         try:
+            project = await self.projects.create(
+                {
+                    "workspace_id": workspace_id,
+                    "owner_id": owner_id,
+                    "source_id": None,
+                    "lesson_id": None if lesson is None else lesson["id"],
+                    "title": cleaned_title,
+                    "status": "ready",
+                    "raw_notes": text,
+                    "notes_filename": stored_name,
+                    "notes_mime_type": "application/json",
+                    "notes_byte_size": len(payload),
+                },
+            )
+            project_id = str(project["id"])
+            path = knowledge_notes_path(workspace_slug, project_id, stored_name)
             await storage.upload(
                 bucket=self.settings.sources_bucket,
                 path=path,
@@ -428,9 +332,10 @@ class KnowledgeProjectService:
         except KnowledgeProjectError:
             raise
         except Exception as exc:
-            logger.exception("Failed to import class questions for %s", project_id)
-            await self.projects.update(project_id, {"status": "failed", "error": str(exc)[:2000]})
-            raise KnowledgeProjectError("Could not import the question pack.") from exc
+            logger.exception("Failed to import class questions for %s", project_id or "(not saved)")
+            if project_id:
+                await self.projects.update(project_id, {"status": "failed", "error": str(exc)[:2000]})
+            raise KnowledgeProjectError("Could not import the JSON.") from exc
 
     async def _create_lesson_guide(
         self,
@@ -457,23 +362,24 @@ class KnowledgeProjectService:
                 )
             except KnowledgeUploadError as exc:
                 raise KnowledgeProjectError(str(exc)) from exc
-        project = await self.projects.create(
-            {
-                "workspace_id": workspace_id,
-                "owner_id": owner_id,
-                "source_id": None,
-                "lesson_id": lesson["id"],
-                "title": title,
-                "status": "composing",
-                "raw_notes": text,
-                "notes_filename": stored_name,
-                "notes_mime_type": "application/json",
-                "notes_byte_size": len(payload),
-            },
-        )
-        project_id = str(project["id"])
-        path = knowledge_notes_path(workspace_slug, project_id, stored_name)
+        project_id = ""
         try:
+            project = await self.projects.create(
+                {
+                    "workspace_id": workspace_id,
+                    "owner_id": owner_id,
+                    "source_id": None,
+                    "lesson_id": lesson["id"],
+                    "title": title,
+                    "status": "composing",
+                    "raw_notes": text,
+                    "notes_filename": stored_name,
+                    "notes_mime_type": "application/json",
+                    "notes_byte_size": len(payload),
+                },
+            )
+            project_id = str(project["id"])
+            path = knowledge_notes_path(workspace_slug, project_id, stored_name)
             await storage.upload(
                 bucket=self.settings.sources_bucket,
                 path=path,
@@ -498,9 +404,10 @@ class KnowledgeProjectService:
         except KnowledgeProjectError:
             raise
         except Exception as exc:
-            logger.exception("Failed to import class guide for %s", project_id)
-            await self.projects.update(project_id, {"status": "failed", "error": str(exc)[:2000]})
-            raise KnowledgeProjectError("Could not import the JSON notes.") from exc
+            logger.exception("Failed to import class guide for %s", project_id or "(not saved)")
+            if project_id:
+                await self.projects.update(project_id, {"status": "failed", "error": str(exc)[:2000]})
+            raise KnowledgeProjectError("Could not import the JSON.") from exc
 
     async def _commit_structured_project(
         self,
@@ -1959,6 +1866,29 @@ def _scenario_view(plan: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _require_json_upload(
+    *,
+    raw_notes: str,
+    filename: str | None,
+    content_type: str | None,
+    content: bytes | None,
+) -> tuple[str, str, bytes]:
+    """Return ``(text, filename, bytes)`` for a JSON file.
+
+    Pasted notes and any other file type are refused. This page does not
+    queue a structure run.
+    """
+    if raw_notes.strip():
+        raise KnowledgeProjectError("Upload a JSON file. Pasted notes are not imported here.")
+    if not content:
+        raise KnowledgeProjectError("Upload a JSON file.")
+    structured = _structured_upload(filename, content_type, content)
+    if structured is None:
+        raise KnowledgeProjectError("Upload a JSON file. Other files are not imported here.")
+    text, stored_name = structured
+    return text, stored_name, content
+
+
 def _structured_upload(
     filename: str | None,
     content_type: str | None,
@@ -1971,7 +1901,10 @@ def _structured_upload(
     name = filename or ""
     if not name.lower().endswith(".json") and declared not in {"application/json", "text/json"}:
         return None
-    safe_name = sanitize_upload_filename(name or "notes.json")
+    try:
+        safe_name = sanitize_upload_filename(name or "notes.json")
+    except SourceUploadValidationError as exc:
+        raise KnowledgeProjectError(str(exc)) from exc
     if not safe_name.lower().endswith(".json"):
         safe_name = f"{safe_name}.json"
     try:

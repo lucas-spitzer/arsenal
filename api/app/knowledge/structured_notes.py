@@ -2,7 +2,7 @@
 
 Accepted shapes:
 
-- ``{"terms": [...], "key_lists": [...], "elos": [...], "compares": [...]}`` (notes export)
+- ``{"terms": [...], "key_lists": [...], "elos": [...], "compares": [...]}`` (notes export). ``lists`` is the same field as ``key_lists``.
 - ``{"abbreviations": [...], "questions": [...]}`` (question pack), alone or beside the notes export
 - ``{"entries": [ ... ], "unparsed_fragments": [ ... ]}`` (model output or a wiki export)
 - a bare array of entries
@@ -28,7 +28,7 @@ from app.intellex.wiki_candidates import normalize_items
 from app.knowledge.answer_pool import BLOOM_LEVELS, TRUE_FALSE, AnswerPool, AnswerPoolError, Distractor, validate_pool
 from app.knowledge.cards import QUESTION_FORMATS, SHORT_ANSWER
 
-_DOCUMENT_KEYS = ("terms", "key_lists", "elos", "abbreviations", "compares", "questions")
+_DOCUMENT_KEYS = ("terms", "key_lists", "lists", "elos", "abbreviations", "compares", "questions")
 _DIFFICULTIES = ("easy", "medium", "hard")
 
 
@@ -110,7 +110,7 @@ def _notes_from_payload(payload: Any) -> StructuredNotes:
 
 def _notes_from_chapter(payload: dict[str, Any]) -> StructuredNotes:
     raw_terms = _array(payload, "terms")
-    raw_lists = _array(payload, "key_lists")
+    raw_lists = _array(payload, "key_lists") + _array(payload, "lists")
     raw_elos = _array(payload, "elos")
     raw_abbreviations = _array(payload, "abbreviations")
     raw_compares = _array(payload, "compares")
@@ -319,7 +319,13 @@ def _abbreviations(raw_items: list[Any]) -> list[dict[str, Any]]:
             raise StructuredNotesError(f"Abbreviation {index} needs an abbreviation, a title, and a definition.")
         key = label.casefold()
         if key in seen:
-            raise StructuredNotesError(f"Abbreviation '{label}' is repeated.")
+            # A guide often lists one abbreviation twice. Keep the first row
+            # and add a new expansion as an alias.
+            earlier = next(entry for entry in entries if str(entry["label"]).casefold() == key)
+            known = {str(alias).casefold() for alias in earlier["aliases"]}
+            if title.casefold() not in known:
+                earlier["aliases"].append(title)
+            continue
         seen.add(key)
         entries.append(
             _entry(

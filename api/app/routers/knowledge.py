@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -30,8 +31,11 @@ from app.repositories.lessons import LessonRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.workspaces import WorkspaceRepository
 from app.services.knowledge_projects import KnowledgeProjectError, KnowledgeProjectService
+from app.services.source_upload import SourceUploadValidationError
 from app.services.supabase_storage import SupabaseStorageClient
 from app.services.wiki_transcription import WikiTranscriptionError
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["knowledge"], dependencies=[Depends(require_admin)])
 User = Annotated[CurrentUser, Depends(require_approved_user)]
@@ -147,10 +151,18 @@ async def create_knowledge_project(
             many_classes=span_classes,
             class_catalog=class_catalog,
         )
-    except (KnowledgeProjectError, KnowledgeUploadError, WikiTranscriptionError, VisualError) as exc:
+        return await _detail(service, project, storage)
+    except HTTPException:
+        raise
+    except (KnowledgeProjectError, KnowledgeUploadError, WikiTranscriptionError, VisualError, SourceUploadValidationError) as exc:
         code = status.HTTP_503_SERVICE_UNAVAILABLE if "queued" in str(exc).lower() else status.HTTP_400_BAD_REQUEST
         raise HTTPException(status_code=code, detail=str(exc)) from exc
-    return await _detail(service, project, storage)
+    except Exception as exc:
+        logger.exception("Knowledge import failed")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not import the JSON.",
+        ) from exc
 
 
 @router.delete("/knowledge-projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

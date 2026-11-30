@@ -121,6 +121,14 @@ describe('eventIdentity', () => {
       id: 'B0Z9029',
       title: 'End of day routine',
     })
+    expect(eventIdentity('B2A0490XQ-DM Combat orders foundations')).toEqual({
+      id: 'B2A0490XQ-DM',
+      title: 'Combat orders foundations',
+    })
+    expect(eventIdentity('B2B0435XQ-DM Introduction to fire support planning')).toEqual({
+      id: 'B2B0435XQ-DM',
+      title: 'Introduction to fire support planning',
+    })
     expect(eventIdentity('Hike to WTBN')).toEqual({ id: null, title: 'Hike to WTBN' })
     expect(eventIdentity('Flight Physicals')).toEqual({ id: null, title: 'Flight Physicals' })
   })
@@ -142,6 +150,12 @@ describe('deadline marks', () => {
     expect(eventTimeLabel(event({ kind: 'deadline', title: 'Read Range Week SPINS' }))).toBe('Due ODT')
     expect(chipLabel(event({ kind: 'deadline', title: 'Read MCDP-1 Warfighting' }))).toBe('Due ODT')
     expect(eventTimeLabel(event({ kind: 'deadline', title: 'Read MCDP-1 Warfighting' }))).toBe('Due ODT')
+    expect(chipLabel(event({ kind: 'deadline', title: 'Read MCDP 1-3' }))).toBe('Due ODT')
+    expect(chipLabel(event({ kind: 'deadline', title: 'Print & Laminate Land Nav Route Card' }))).toBe('Due ODT')
+    expect(chipLabel(event({ kind: 'deadline', title: 'Acquire Whistle' }))).toBe('Due ODT')
+    expect(
+      chipLabel(event({ kind: 'deadline', title: 'METT-TC worksheet for Contact Patrol Part 2' })),
+    ).toBe('Due ODT')
     expect(eventTimeLabel(event({ kind: 'deadline', title: 'Acquire map gear' }))).toBe('Due EOD')
     expect(
       chipLabel(event({ kind: 'deadline', title: 'Contributions to Exam I Study Guide', start_time: '23:59:00' })),

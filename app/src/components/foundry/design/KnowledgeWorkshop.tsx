@@ -54,7 +54,7 @@ function sourceTitleFor(source: Parameters<typeof sourceTitle>[0] | undefined): 
   return source ? sourceTitle(source) : ''
 }
 
-/** The notes file name without its extension, else the book or class it belongs to. */
+/** The JSON file name without its extension, else the book or class it belongs to. */
 function projectTitle(files: File[], homeName: string): string {
   const notes = files.find((file) => file.name.toLowerCase().endsWith('.json')) ?? files[0]
   const fromFile = notes ? notes.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() : ''
@@ -145,7 +145,7 @@ function KnowledgeList({
           <Loader label="Loading knowledge projects" size="sm" />
         ) : projects.length === 0 ? (
           <div className="as-console__empty">
-            <p>No knowledge projects yet. Upload notes against an ingested book, or practice questions for a class.</p>
+            <p>No knowledge projects yet. Upload a JSON file for a book or a class.</p>
             <button type="button" className="as-console__cta" onClick={onCreate}>
               New knowledge
             </button>
@@ -173,7 +173,6 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
   const { lessons, isLoading: lessonsLoading } = useLessons(activeWorkspace?.id ?? null)
   const readySources = sources.filter((source) => source.status === 'ready')
   const [home, setHome] = useState<KnowledgeHome>({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
-  const [notes, setNotes] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [images, setImages] = useState<File[]>([])
   const [neededImages, setNeededImages] = useState<string[]>([])
@@ -195,16 +194,14 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
   const homeReady = home.kind === 'book'
     ? home.sourceId.length > 0
     : home.kind === 'lessons' || selectedLessonId.length > 0
-  const hasContent = isClass ? files.length > 0 : files.length > 0 || notes.trim().length > 0
+  const hasContent = files.length > 0
   const ready = homeReady && hasContent && status.missing.length === 0 && !tooLarge
 
   const pickFile = (next: File | null) => {
     pickedFileRef.current = next
     setFile(next)
     setNeededImages([])
-    if (!next) return
-    setNotes('')
-    if (!next.name.toLowerCase().endsWith('.json')) return
+    if (!next || !next.name.toLowerCase().endsWith('.json')) return
     next
       .text()
       .then((text) => {
@@ -244,12 +241,11 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
       const project = await createKnowledgeProject(activeWorkspace.id, {
         title: projectTitle(files, homeName),
         home: nextHome,
-        notes: notes.trim(),
         files,
       })
       onCreated(project.id)
     } catch (caught) {
-      setError(errorMessage(caught, isClass ? 'Could not save this upload.' : 'Could not start structuring.'))
+      setError(errorMessage(caught, 'Could not import this file.'))
       setIsSubmitting(false)
     }
   }
@@ -266,7 +262,7 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
             Cancel
           </button>
           <button type="button" className="as-console__cta" disabled={!ready || isSubmitting} onClick={() => void submit()}>
-            {isSubmitting ? 'Starting…' : isClass ? 'Save' : 'Start structure'}
+            {isSubmitting ? 'Importing…' : 'Import Data'}
           </button>
         </div>
       </header>
@@ -286,7 +282,6 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
                 if (home.kind === 'book') return
                 setHome({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
                 clearUploads()
-                setNotes('')
               }}
             >
               Book
@@ -300,7 +295,6 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
                 if (isClass) return
                 setHome({ kind: 'lesson', lessonId: lessons[0]?.id ?? '' })
                 clearUploads()
-                setNotes('')
               }}
             >
               Class
@@ -324,7 +318,7 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
                   </option>
                 ))}
               </select>
-              <p className="dsn-hint">The book these notes belong to. A JSON file is stored with that book and written straight into the wiki.</p>
+              <p className="dsn-hint">The book this file belongs to.</p>
             </>
           ) : (
             <>
@@ -350,17 +344,15 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
                   </option>
                 ))}
               </select>
-              <p className="dsn-hint">
-                {home.kind === 'lessons'
-                  ? "Each question's term must be the class title."
-                  : 'A study guide or a question pack for this class. Terms, lists, abbreviations, compares, and ELOs in the JSON are written into the wiki. Question images can be added beside the file, or zipped with it.'}
-              </p>
+              {home.kind === 'lessons' ? (
+                <p className="dsn-hint">Each question's term must be the class title.</p>
+              ) : null}
             </>
           )}
         </div>
         <div className="kproj-field">
           <label className="kproj-label" htmlFor="kproj-file">
-            {isClass ? 'JSON Data Upload' : 'Notes file'}
+            JSON file
           </label>
           <div className="kproj-file">
             <input
@@ -368,11 +360,11 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
               id="kproj-file"
               type="file"
               hidden
-              accept={isClass ? '.json,.zip' : '.json,.md,.txt,.pdf,.docx,.png,.jpg,.jpeg,.webp,.zip'}
+              accept=".json,.zip"
               onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
             />
             <button type="button" className="as-console__cta as-console__cta--ghost" onClick={() => fileInputRef.current?.click()}>
-              {isClass ? (home.kind === 'lessons' ? '⇪ Upload questions' : '⇪ Upload JSON') : '⇪ Upload notes'}
+              ⇪ Upload JSON
             </button>
             {file ? <span className="kproj-file__name">{file.name}</span> : null}
             {file ? (
@@ -382,11 +374,8 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
             ) : null}
           </div>
           <p className="dsn-hint">
-            {isClass
-              ? home.kind === 'lessons'
-                ? "One JSON question pack, or a zip of the JSON and its images. Each question's term must be the class title."
-                : 'One JSON file. A study guide becomes wiki entries for this class. A question pack can be a zip of the JSON and its images.'
-              : 'JSON with terms, key lists, and ELOs is imported as wiki entries. Other files are transcribed first. A question pack with pictures can be a zip of the JSON and the images.'}
+            Terms, lists, abbreviations, compares, and ELOs are written into the wiki. Questions become practice. A
+            question pack with pictures can be a zip of the JSON and the images.
           </p>
         </div>
         {isJson ? (
@@ -462,23 +451,8 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
         {tooLarge ? (
           <p className="dsn-hint is-error">
             This upload is {formatMegabytes(totalBytes)}. The limit is {formatMegabytes(MAX_REQUEST_BYTES)}. Shrink the
-            images or split the questions into two packs.
+            images or split the file.
           </p>
-        ) : null}
-        {home.kind === 'book' ? (
-          <div className="kproj-field">
-            <label className="kproj-label" htmlFor="kproj-notes">
-              Or paste notes
-            </label>
-            <textarea
-              id="kproj-notes"
-              className="as-wiki__input kproj-notes"
-              rows={8}
-              value={notes}
-              disabled={files.length > 0}
-              onChange={(event) => setNotes(event.target.value)}
-            />
-          </div>
         ) : null}
       </div>
     </>

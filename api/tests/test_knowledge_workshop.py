@@ -718,38 +718,35 @@ class _Storage:
         self.uploads.append(kwargs)
 
 
-def test_notes_file_is_the_batch_attachment_and_the_book_stays_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.services.knowledge_projects.enqueue_knowledge_run", lambda *args, **kwargs: None)
+def test_a_notes_file_is_refused_and_does_not_start_structuring() -> None:
     projects = _Projects()
     batches = _Batches()
-    storage = _Storage()
+    runs = _Runs()
     service = KnowledgeProjectService(
         projects=projects,
-        production_runs=_Runs(),
+        production_runs=runs,
         batches=batches,
         wiki_entries=object(),
         settings=get_settings(),
     )
-    book = {"id": "book-1", "status": "ready", "storage_path": "ws/sources/book-1/original.pdf"}
 
-    asyncio.run(service.create(
-        workspace_id="ws-1",
-        owner_id="user-1",
-        workspace_slug="acme",
-        title="Campaign notes",
-        source=book,
-        raw_notes="",
-        filename="notes.md",
-        content_type="text/markdown",
-        content=b"# Notes\n",
-        storage=storage,
-    ))
+    with pytest.raises(KnowledgeProjectError, match="JSON file"):
+        asyncio.run(service.create(
+            workspace_id="ws-1",
+            owner_id="user-1",
+            workspace_slug="acme",
+            title="Campaign notes",
+            source={"id": "book-1", "slug": "warfighting", "status": "ready", "source_kind": "document"},
+            raw_notes="",
+            filename="notes.md",
+            content_type="text/markdown",
+            content=b"# Notes\n",
+            storage=_Storage(),
+        ))
 
-    assert batches.row is not None
-    assert batches.row["source_id"] == "book-1"
-    assert batches.row["attachments"][0]["storage_path"] == storage.uploaded
-    assert storage.uploaded == "acme/knowledge/project-1/notes/notes.md"
-    assert "original.pdf" not in storage.uploaded
+    assert projects.created is None
+    assert batches.row is None
+    assert runs.created is None
 
 
 class _Wiki:
@@ -1253,6 +1250,67 @@ def test_class_guide_writes_wiki_entries_without_a_book() -> None:
     assert {plan["item_type"] for plan in projects.plans} == {"flashcard"}
 
 
+def test_book_guide_writes_the_same_wiki_kinds_on_the_source() -> None:
+    service, projects, wiki = _question_pack_service()
+
+    asyncio.run(service.create(
+        workspace_id="ws-1",
+        owner_id="user-1",
+        workspace_slug="acme",
+        title="Udemy",
+        source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+        raw_notes="",
+        filename="guide.json",
+        content_type="application/json",
+        content=_class_guide(),
+        storage=_Storage(),
+    ))
+
+    assert projects.created is not None
+    assert projects.created["source_id"] == "book-1"
+    assert projects.created.get("lesson_id") is None
+    assert projects.created["status"] == "composing"
+    kinds = {row["entry_kind"] for row in wiki.inserted}
+    assert kinds == {"term", "list", "abbreviation", "compare"}
+    for row in wiki.inserted:
+        assert row["evidence"] == [{"source_id": "book-1"}]
+        assert "lesson_id" not in row["origin"]
+
+
+def test_pasted_notes_are_refused_for_a_book_and_a_class() -> None:
+    book, book_projects, _book_wiki = _question_pack_service()
+    with pytest.raises(KnowledgeProjectError, match="Pasted notes"):
+        asyncio.run(book.create(
+            workspace_id="ws-1",
+            owner_id="user-1",
+            workspace_slug="acme",
+            title="Notes",
+            source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+            raw_notes="Friction slows action.",
+            filename=None,
+            content_type=None,
+            content=None,
+            storage=_Storage(),
+        ))
+    assert book_projects.created is None
+
+    lesson, lesson_projects, _lesson_wiki = _question_pack_service()
+    with pytest.raises(KnowledgeProjectError, match="Pasted notes"):
+        asyncio.run(lesson.create(
+            workspace_id="ws-1",
+            owner_id="user-1",
+            workspace_slug="acme",
+            title="Notes",
+            lesson={"id": "lesson-1", "title": "Udemy"},
+            raw_notes="Friction slows action.",
+            filename=None,
+            content_type=None,
+            content=None,
+            storage=_Storage(),
+        ))
+    assert lesson_projects.created is None
+
+
 def test_many_class_pack_rejects_wiki_entries() -> None:
     service, projects, _wiki = _question_pack_service()
 
@@ -1278,7 +1336,7 @@ def test_many_class_pack_rejects_wiki_entries() -> None:
 def test_class_upload_rejects_a_notes_file() -> None:
     service, _projects, _wiki = _question_pack_service()
 
-    with pytest.raises(KnowledgeProjectError, match="question pack"):
+    with pytest.raises(KnowledgeProjectError, match="JSON file"):
         asyncio.run(service.create(
             workspace_id="ws-1",
             owner_id="user-1",
