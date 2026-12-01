@@ -93,7 +93,7 @@ def sort_leaderboard_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=key)
 
 
-def _happened_by(value: Any, cutoff: datetime | None) -> bool:
+def _happened_by(value: Any, cutoff: datetime | None, *, inclusive: bool = True) -> bool:
     if cutoff is None:
         return True
     if not value:
@@ -101,7 +101,11 @@ def _happened_by(value: Any, cutoff: datetime | None) -> bool:
     when = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
-    return when <= cutoff
+    return when <= cutoff if inclusive else when < cutoff
+
+
+def _counts_toward(value: Any, *, as_of: datetime | None, before: datetime | None) -> bool:
+    return _happened_by(value, as_of) and _happened_by(value, before, inclusive=False)
 
 
 def leaderboard_stats(
@@ -110,22 +114,27 @@ def leaderboard_stats(
     answers: list[dict[str, Any]],
     *,
     as_of: datetime | None = None,
+    before: datetime | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Per-user AP, mastery, and accuracy, counting only activity at or before ``as_of``."""
+    """Per-user AP, mastery, and accuracy.
+
+    ``as_of`` keeps activity at or before that instant. ``before`` keeps activity
+    strictly earlier than that instant. Together they bound a window.
+    """
     ap: dict[str, int] = {}
     mastered: dict[str, int] = {}
     correct: dict[str, int] = {}
     total: dict[str, int] = {}
     for row in events:
-        if _happened_by(row.get("created_at"), as_of):
+        if _counts_toward(row.get("created_at"), as_of=as_of, before=before):
             user_id = str(row["user_id"])
             ap[user_id] = ap.get(user_id, 0) + int(row.get("points") or 0)
     for row in progress:
-        if row.get("mastered_at") and _happened_by(row.get("mastered_at"), as_of):
+        if row.get("mastered_at") and _counts_toward(row.get("mastered_at"), as_of=as_of, before=before):
             user_id = str(row["user_id"])
             mastered[user_id] = mastered.get(user_id, 0) + 1
     for row in answers:
-        if _happened_by(row.get("submitted_at"), as_of):
+        if _counts_toward(row.get("submitted_at"), as_of=as_of, before=before):
             user_id = str(row["user_id"])
             total[user_id] = total.get(user_id, 0) + 1
             if row.get("is_correct"):

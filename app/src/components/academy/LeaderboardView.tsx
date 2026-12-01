@@ -62,7 +62,9 @@ export function LeaderboardView() {
       {board ? (
         <>
           {board.finalized ? (
-            <p className="ldr__frozen">Challenge closed. Final standings.</p>
+            <p className="ldr__frozen">
+              Challenge closed. Final standings. Points earned after 2200 still count on your profile.
+            </p>
           ) : (
             <p className="ldr__frozen">Challenge ends Nov 30, 2026 @ 2200</p>
           )}

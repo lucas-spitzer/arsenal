@@ -80,16 +80,26 @@ DEFAULT_ENDS_AT = "2026-12-01T03:00:00+00:00"
 MOVEMENT_WINDOW = timedelta(hours=24)
 
 
-def competition_closed(competition: dict[str, Any], now: datetime) -> bool:
-    """A frozen challenge, or one past its end time, awards no more Atlas Points."""
-    if competition.get("finalized_at"):
-        return True
+def competition_end(competition: dict[str, Any]) -> datetime | None:
     ends_at = competition.get("ends_at")
     if not ends_at:
-        return False
+        return None
     end = ends_at if isinstance(ends_at, datetime) else datetime.fromisoformat(str(ends_at).replace("Z", "+00:00"))
     if end.tzinfo is None:
         end = end.replace(tzinfo=UTC)
+    return end
+
+
+def competition_closed(competition: dict[str, Any], now: datetime) -> bool:
+    """True once the challenge is frozen, or the clock has reached its end.
+
+    Standings stop there. Points earned afterward still accrue on the profile.
+    """
+    if competition.get("finalized_at"):
+        return True
+    end = competition_end(competition)
+    if end is None:
+        return False
     return now >= end
 
 
@@ -149,7 +159,7 @@ class AtlasService:
     async def _freeze_if_ended(self, workspace_id: str, competition: dict[str, Any]) -> dict[str, Any]:
         if competition.get("finalized_at") or not competition_closed(competition, self._clock()):
             return competition
-        # Scoring already stopped at ends_at, so a snapshot taken on a later read is still exact.
+        # Only activity before ends_at is included, so a later snapshot is still the 2200 board.
         snapshot = await self._final_standings_payload(workspace_id)
         frozen = await self.atlas.finalize_competition_if_open(workspace_id, snapshot)
         if frozen:
@@ -164,9 +174,6 @@ class AtlasService:
             "final_standings": [entry.model_dump(mode="json") for entry in entries],
             "updated_at": now,
         }
-
-    def _scoring_open(self, competition: dict[str, Any]) -> bool:
-        return not competition_closed(competition, self._clock())
 
     async def list_all_quizzes(self, workspace_id: str) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -256,7 +263,7 @@ class AtlasService:
         attempt_id: str,
         payload: AnswerSubmitRequest,
     ) -> AnswerSubmitResponse:
-        competition, attempt, existing, quiz, progress = await asyncio.gather(
+        _access, attempt, existing, quiz, progress = await asyncio.gather(
             self.ensure_access(user, workspace_id),
             self.atlas.get_attempt(attempt_id, workspace_id, user.id),
             self.atlas.get_answer(attempt_id, payload.quiz_id),
@@ -273,7 +280,6 @@ class AtlasService:
             attempt=attempt,
             payload=payload,
             allow_any_quiz=False,
-            scoring_open=self._scoring_open(competition),
             loaded=_Loaded(existing=existing, quiz=quiz, progress=progress),
         )
 
@@ -308,8 +314,7 @@ class AtlasService:
         workspace_id: str,
         payload: PracticeAnswerRequest,
     ) -> AnswerSubmitResponse:
-        competition = await self.ensure_access(user, workspace_id)
-        scoring_open = self._scoring_open(competition)
+        await self.ensure_access(user, workspace_id)
         response_text = (payload.response or "").strip()
         if response_text:
             return await self._submit_practice_short_answer(
@@ -318,7 +323,6 @@ class AtlasService:
                 quiz_id=payload.quiz_id,
                 question=payload.question,
                 response=response_text,
-                scoring_open=scoring_open,
             )
         choosing = payload.selected_index is not None or bool(payload.selected_indices)
         if not choosing or not payload.options:
@@ -358,7 +362,6 @@ class AtlasService:
                 selected_indices=payload.selected_indices,
             ),
             allow_any_quiz=True,
-            scoring_open=scoring_open,
         )
         await self.atlas.update_attempt(
             str(attempt["id"]),
@@ -379,7 +382,6 @@ class AtlasService:
         quiz_id: str,
         question: str,
         response: str,
-        scoring_open: bool,
     ) -> AnswerSubmitResponse:
         quiz = await self.assessments.get_quiz(quiz_id, workspace_id)
         if not quiz:
@@ -440,7 +442,6 @@ class AtlasService:
             feedback=grade.feedback or None,
             correct=grade.passed,
             right_answer="",
-            scoring_open=scoring_open,
         )
         await self.atlas.update_attempt(
             str(attempt["id"]),
@@ -467,22 +468,12 @@ class AtlasService:
 
     async def leaderboard(self, *, user: CurrentUser, workspace_id: str) -> LeaderboardResponse:
         competition = await self.ensure_access(user, workspace_id)
-        if competition.get("finalized_at") and competition.get("final_standings"):
-            entries = [LeaderboardEntry.model_validate(row) for row in competition["final_standings"]]
-            return LeaderboardResponse(
-                platoon_total_ap=sum(entry.lifetime_ap for entry in entries),
-                platoon_goal=competition.get("platoon_goal"),
-                ends_at=competition["ends_at"],
-                finalized=True,
-                student_access=bool(competition.get("student_access")),
-                entries=entries,
-            )
-        entries = await self._build_leaderboard(workspace_id)
+        entries = await self._competition_standings(workspace_id, competition)
         return LeaderboardResponse(
             platoon_total_ap=sum(entry.lifetime_ap for entry in entries),
             platoon_goal=competition.get("platoon_goal"),
             ends_at=competition["ends_at"],
-            finalized=False,
+            finalized=bool(competition.get("finalized_at") and competition.get("final_standings")),
             student_access=bool(competition.get("student_access")),
             entries=entries,
         )
@@ -598,7 +589,7 @@ class AtlasService:
         if not is_admin(user):
             raise AtlasError("Platoon dashboard is limited to Academics.", status_code=403)
         competition = await self.ensure_competition(workspace_id)
-        entries = await self._build_leaderboard(workspace_id)
+        entries = await self._competition_standings(workspace_id, competition)
         observer_ids = await self._observer_user_ids()
         answers = [
             row
@@ -697,7 +688,6 @@ class AtlasService:
         attempt: dict[str, Any],
         payload: AnswerSubmitRequest,
         allow_any_quiz: bool,
-        scoring_open: bool,
         loaded: _Loaded | None = None,
     ) -> AnswerSubmitResponse:
         if loaded is None:
@@ -783,7 +773,6 @@ class AtlasService:
             correct=correct,
             right_answer=right,
             correct_options=correct_options,
-            scoring_open=scoring_open,
             loaded=loaded,
         )
 
@@ -802,7 +791,6 @@ class AtlasService:
         feedback: str | None,
         correct: bool,
         right_answer: str,
-        scoring_open: bool,
         selected_indices: list[int] | None = None,
         correct_options: list[str] | None = None,
         loaded: _Loaded | None = None,
@@ -824,9 +812,6 @@ class AtlasService:
                 user_id=user.id,
                 quiz_id=quiz_id,
             )
-        if not scoring_open:
-            events = []
-            newly_mastered = False
         points_total = sum_points(events)
         questions = attempt.get("questions") or []
         question_index = next(
@@ -933,6 +918,13 @@ class AtlasService:
                 ids.add(user_id)
         return ids
 
+    async def _competition_standings(
+        self, workspace_id: str, competition: dict[str, Any]
+    ) -> list[LeaderboardEntry]:
+        if competition.get("finalized_at") and competition.get("final_standings"):
+            return [LeaderboardEntry.model_validate(row) for row in competition["final_standings"]]
+        return await self._build_leaderboard(workspace_id)
+
     async def _build_leaderboard(self, workspace_id: str) -> list[LeaderboardEntry]:
         roster = [
             person
@@ -948,8 +940,15 @@ class AtlasService:
         events = await self.atlas.list_score_events_for_workspace(workspace_id)
         progress = await self.atlas.list_progress_for_workspace(workspace_id)
         answers = await self.atlas.list_answers_for_workspace(workspace_id)
-        current_stats = leaderboard_stats(events, progress, answers)
-        prior_stats = leaderboard_stats(events, progress, answers, as_of=self._clock() - MOVEMENT_WINDOW)
+        competition = await self.atlas.get_competition(workspace_id)
+        end = competition_end(competition) if competition else None
+        now = self._clock()
+        # After the end, 24h movement is the last day of the challenge, not the last day of reading it.
+        anchor = end if end is not None and now >= end else now
+        current_stats = leaderboard_stats(events, progress, answers, before=end)
+        prior_stats = leaderboard_stats(
+            events, progress, answers, as_of=anchor - MOVEMENT_WINDOW, before=end
+        )
         empty_stats = {"lifetime_ap": 0, "concepts_mastered": 0, "accuracy": None}
 
         people: list[dict[str, Any]] = []

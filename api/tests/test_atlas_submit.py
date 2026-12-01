@@ -277,20 +277,20 @@ def test_answer_before_the_end_time_still_scores_and_does_not_freeze() -> None:
     assert "finalize_competition_if_open" not in atlas.calls
 
 
-def test_answer_after_the_end_time_is_graded_but_earns_no_points() -> None:
+def test_answer_after_the_end_time_still_scores_the_profile() -> None:
     atlas = _Atlas()
     service, _ = _service(atlas, now=AFTER_END)
 
     result = _submit(service, 0)
 
     assert result.correct is True
-    assert result.points_total == 0
-    assert result.points_awarded == []
+    assert result.points_total == 5
+    assert [(row.event_type, row.points) for row in result.points_awarded] == [("first_correct", 5)]
     assert result.newly_mastered is False
-    assert result.lifetime_ap == 100
-    assert "insert_score_events" not in atlas.calls
+    assert result.lifetime_ap == 105
+    assert "insert_score_events" in atlas.calls
     assert {"upsert_progress", "insert_answer"} <= set(atlas.calls)
-    assert atlas.attempt_updates == [{"correct_count": 4, "points_earned": 20}]
+    assert atlas.attempt_updates == [{"correct_count": 4, "points_earned": 25}]
 
 
 def test_first_read_after_the_end_time_freezes_the_standings_once() -> None:
@@ -315,3 +315,106 @@ def test_losing_the_freeze_race_reads_the_snapshot_the_other_request_wrote() -> 
 
     assert board.finalized is True
     assert [entry.lifetime_ap for entry in board.entries] == [120]
+
+
+LATE_CLOCK = datetime(2026, 12, 3, 0, 0, tzinfo=UTC)
+DURING = "2026-11-30T12:00:00+00:00"
+DURING_LATER = "2026-11-30T18:00:00+00:00"
+AFTER_POINTS = "2026-12-02T12:00:00+00:00"
+
+
+class _BoardAtlas:
+    def __init__(self) -> None:
+        self.competition: dict[str, Any] = {
+            "workspace_id": "ws-1",
+            "student_access": True,
+            "starts_at": "2026-11-01T00:00:00+00:00",
+            "ends_at": ENDS_AT,
+            "platoon_goal": None,
+            "finalized_at": None,
+            "final_standings": None,
+            "updated_at": "2026-11-01T00:00:00+00:00",
+        }
+        self.events = [
+            {"user_id": "student-1", "points": 10, "created_at": DURING},
+            {"user_id": "student-1", "points": 5, "created_at": ENDS_AT},
+            {"user_id": "student-1", "points": 50, "created_at": AFTER_POINTS},
+            {"user_id": "student-2", "points": 20, "created_at": DURING_LATER},
+        ]
+        self.progress = [
+            {"user_id": "student-1", "quiz_id": "q1", "mastered_at": DURING},
+            {"user_id": "student-1", "quiz_id": "q2", "mastered_at": ENDS_AT},
+        ]
+        self.answers = [
+            {"user_id": "student-1", "is_correct": True, "submitted_at": DURING},
+            {"user_id": "student-1", "is_correct": False, "submitted_at": AFTER_POINTS},
+            {"user_id": "student-2", "is_correct": True, "submitted_at": DURING_LATER},
+        ]
+
+    async def get_competition(self, workspace_id: str) -> dict[str, Any]:
+        return dict(self.competition)
+
+    async def finalize_competition_if_open(self, workspace_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if self.competition["finalized_at"]:
+            return None
+        self.competition.update(payload)
+        return dict(self.competition)
+
+    async def list_approved_roster(self) -> list[dict[str, Any]]:
+        return [
+            {"email": "s@example.com", "role": "student", "name": "Ada", "rank": None},
+            {"email": "t@example.com", "role": "student", "name": "Bea", "rank": None},
+        ]
+
+    async def list_score_events_for_workspace(self, workspace_id: str) -> list[dict[str, Any]]:
+        return list(self.events)
+
+    async def list_score_events_for_user(self, workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [row for row in self.events if row["user_id"] == user_id]
+
+    async def list_progress_for_workspace(self, workspace_id: str) -> list[dict[str, Any]]:
+        return list(self.progress)
+
+    async def list_progress_for_user(self, workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [row for row in self.progress if row["user_id"] == user_id]
+
+    async def list_answers_for_workspace(self, workspace_id: str) -> list[dict[str, Any]]:
+        return list(self.answers)
+
+    async def list_answers_for_user(self, workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [row for row in self.answers if row["user_id"] == user_id]
+
+
+def test_points_after_the_end_stay_on_the_profile_and_off_the_frozen_board() -> None:
+    atlas = _BoardAtlas()
+    service = AtlasService(
+        atlas=atlas,  # type: ignore[arg-type]
+        assessments=None,  # type: ignore[arg-type]
+        sources=None,  # type: ignore[arg-type]
+        lessons=None,  # type: ignore[arg-type]
+        db=None,  # type: ignore[arg-type]
+        settings=None,  # type: ignore[arg-type]
+        clock=lambda: LATE_CLOCK,
+    )
+
+    async def auth_users() -> list[dict[str, Any]]:
+        return [
+            {"id": "student-1", "email": "s@example.com"},
+            {"id": "student-2", "email": "t@example.com"},
+        ]
+
+    service._list_auth_users = auth_users  # type: ignore[method-assign]
+
+    board = asyncio.run(service.leaderboard(user=STUDENT, workspace_id="ws-1"))
+    profile = asyncio.run(service.me(user=STUDENT, workspace_id="ws-1"))
+
+    by_id = {entry.user_id: entry for entry in board.entries}
+    assert board.finalized is True
+    assert by_id["student-1"].lifetime_ap == 10
+    assert by_id["student-1"].concepts_mastered == 1
+    assert by_id["student-1"].accuracy == 100
+    assert by_id["student-2"].lifetime_ap == 20
+    assert by_id["student-2"].rank < by_id["student-1"].rank
+    assert profile.lifetime_ap == 65
+    assert profile.concepts_mastered == 2
+    assert profile.accuracy == 50
