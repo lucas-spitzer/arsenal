@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_admin
+from app.dependencies.phase import read_phase
+from app.phase import Phase, with_phase
 from app.dependencies.services import (
     get_lesson_index_queue,
     get_lesson_repository,
@@ -87,8 +89,9 @@ async def _lesson_response(
 async def list_lessons(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     lessons: Annotated[LessonRepository, Depends(get_lesson_repository)],
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> list[LessonResponse]:
-    rows = await lessons.list_with_children(workspace.id)
+    rows = await lessons.list_with_children(workspace.id, phase=phase)
     return [LessonResponse.model_validate(row) for row in rows]
 
 
@@ -99,19 +102,23 @@ async def create_lesson(
     user: Annotated[CurrentUser, Depends(require_admin)],
     lessons: Annotated[LessonRepository, Depends(get_lesson_repository)],
     index_queue: Annotated[LessonIndexQueue, Depends(get_lesson_index_queue)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> LessonResponse:
     sort_order = payload.sort_order
     if sort_order is None:
         sort_order = await lessons.next_sort_order(workspace.id)
     try:
         row = await lessons.create(
-            {
-                "workspace_id": workspace.id,
-                "title": payload.title,
-                "sort_order": sort_order,
-                "notes": payload.notes,
-                "created_by": user.id,
-            }
+            with_phase(
+                {
+                    "workspace_id": workspace.id,
+                    "title": payload.title,
+                    "sort_order": sort_order,
+                    "notes": payload.notes,
+                    "created_by": user.id,
+                },
+                phase,
+            )
         )
     except SupabaseRestError as exc:
         if is_duplicate_key_error(exc):

@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter, phase_value
 from app.services.supabase_rest import SupabaseRestClient
 
 # PostgREST returns at most this many rows per request.
@@ -21,10 +22,20 @@ class KnowledgeProjectRepository:
             filters={"id": f"eq.{project_id}", "owner_id": f"eq.{owner_id}"},
         )
 
-    async def list_for_workspace(self, workspace_id: str, owner_id: str) -> list[dict[str, Any]]:
+    async def list_for_workspace(
+        self,
+        workspace_id: str,
+        owner_id: str,
+        *,
+        phase: str | None = None,
+    ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "knowledge_projects",
-            filters={"workspace_id": f"eq.{workspace_id}", "owner_id": f"eq.{owner_id}"},
+            filters={
+                "workspace_id": f"eq.{workspace_id}",
+                "owner_id": f"eq.{owner_id}",
+                **phase_filter(phase),
+            },
             order="updated_at.desc",
         )
 
@@ -35,10 +46,10 @@ class KnowledgeProjectRepository:
             columns="id,source_id,title",
         )
 
-    async def list_titles(self, workspace_id: str) -> list[dict[str, Any]]:
+    async def list_titles(self, workspace_id: str, *, phase: str | None = None) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "knowledge_projects",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)},
             columns="id,source_id,title",
             order="updated_at.desc",
         )
@@ -58,7 +69,29 @@ class KnowledgeProjectRepository:
         return await self._insert_chunks("knowledge_item_plans", rows)
 
     async def insert_rows(self, table: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if table in {"flashcards", "quizzes", "scenarios"}:
+            rows = await self._copy_project_phase(rows)
         return await self._insert_chunks(table, rows)
+
+    async def _copy_project_phase(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Assessments drafted from a project stay in that project's phase."""
+        pending = [row for row in rows if row.get("phase") not in ("I", "II") and row.get("knowledge_project_id")]
+        if not pending:
+            return rows
+        project_ids = {str(row["knowledge_project_id"]) for row in pending}
+        phases: dict[str, str] = {}
+        for project_id in project_ids:
+            project = await self.db.select_one(
+                "knowledge_projects",
+                filters={"id": f"eq.{project_id}"},
+                columns="id,phase",
+            )
+            phases[project_id] = phase_value(project)
+        return [
+            row if row.get("phase") in ("I", "II") or not row.get("knowledge_project_id")
+            else {**row, "phase": phases.get(str(row["knowledge_project_id"]), "I")}
+            for row in rows
+        ]
 
     async def _insert_chunks(self, table: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not rows:

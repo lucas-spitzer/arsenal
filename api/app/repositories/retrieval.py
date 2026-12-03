@@ -17,6 +17,7 @@ class RetrievalRepository:
         threshold: float,
         count: int,
         source_ids: list[str] | None = None,
+        phase: str | None = None,
     ) -> list[dict[str, Any]]:
         rows = await self.db.rpc(
             "match_ndr_segments",
@@ -26,6 +27,7 @@ class RetrievalRepository:
                 "match_threshold": threshold,
                 "match_count": count,
                 "p_source_ids": source_ids,
+                "p_phase": phase,
             },
         )
         return rows or []
@@ -38,6 +40,7 @@ class RetrievalRepository:
         threshold: float,
         count: int,
         lesson_ids: list[str] | None = None,
+        phase: str | None = None,
     ) -> list[dict[str, Any]]:
         rows = await self.db.rpc(
             "match_lesson_chunks",
@@ -47,6 +50,7 @@ class RetrievalRepository:
                 "match_threshold": threshold,
                 "match_count": count,
                 "p_lesson_ids": lesson_ids,
+                "p_phase": phase,
             },
         )
         return rows or []
@@ -58,6 +62,7 @@ class RetrievalRepository:
         workspace_id: str,
         threshold: float,
         count: int,
+        phase: str | None = None,
     ) -> list[dict[str, Any]]:
         rows = await self.db.rpc(
             "match_wiki_entries",
@@ -66,6 +71,7 @@ class RetrievalRepository:
                 "p_workspace_id": workspace_id,
                 "match_threshold": threshold,
                 "match_count": count,
+                "p_phase": phase,
             },
         )
         return rows or []

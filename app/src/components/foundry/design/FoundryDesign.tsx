@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { usePhase } from '../../../features/phase/phaseContext'
 import { useWorkspace } from '../../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../../features/workspace/workspaceDataContext'
 import {
@@ -32,6 +33,7 @@ function errorMessage(caught: unknown, fallback: string): string {
 
 export function FoundryDesign() {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const workspaceId = activeWorkspace?.id ?? null
   const [catalog, setCatalog] = useState<StudyCatalog | null>(null)
   const [materials, setMaterials] = useState<StudyMaterial[] | null>(null)
@@ -49,7 +51,7 @@ export function FoundryDesign() {
   useEffect(() => {
     if (!workspaceId) return
     let cancelled = false
-    listStudyMaterials(workspaceId)
+    listStudyMaterials(workspaceId, phase)
       .then((rows) => {
         if (!cancelled) setMaterials(rows)
       })
@@ -59,7 +61,7 @@ export function FoundryDesign() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, reloadKey])
+  }, [phase, workspaceId, reloadKey])
 
   const backToList = () => {
     setView({ kind: 'list' })

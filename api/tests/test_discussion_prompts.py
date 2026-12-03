@@ -289,6 +289,7 @@ class _RecordingAssistant:
         request: AssistantChatRequest,
         workspace_id: str,
         elo_check: EloCheck | None = None,
+        phase: str | None = None,
     ) -> SimpleNamespace:
         self.check = elo_check
         self.messages = request.messages

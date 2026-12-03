@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase
 from app.dependencies.services import get_atlas_service, get_supabase_storage_client
 from app.dependencies.workspace import require_workspace
 from app.models.atlas import (
@@ -61,6 +63,7 @@ async def start_exam(
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
     storage: Storage,
     settings: AppSettings,
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> ExamAttemptResponse:
     try:
         attempt = await atlas.start_exam(
@@ -68,6 +71,7 @@ async def start_exam(
             workspace_id=workspace.id,
             owner_id=workspace.owner_id,
             payload=payload,
+            phase=phase,
         )
     except AtlasError as exc:
         _raise(exc)
@@ -159,6 +163,7 @@ async def atlas_dashboard(
     subject_kind: str | None = None,
     subject_id: str | None = None,
     tz: str | None = None,
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> DashboardResponse:
     try:
         return await atlas.dashboard(
@@ -169,6 +174,7 @@ async def atlas_dashboard(
             subject_kind=subject_kind,
             subject_id=subject_id,
             tz=tz,
+            phase=phase,
         )
     except AtlasError as exc:
         _raise(exc)

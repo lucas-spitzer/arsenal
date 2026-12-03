@@ -21,6 +21,7 @@ from app.artifact_paths import storage_slug
 from app.config import Settings, get_settings
 from app.intellex.wiki_candidates import WikiCandidate, candidate_slug, entry_embedding_text
 from app.models.wiki_ingest import WikiIngestCreate
+from app.phase import with_phase
 from app.pipeline import build_pipeline
 from app.repositories.production_runs import ProductionRunRepository
 from app.repositories.wiki_entries import WikiEntryRepository
@@ -172,6 +173,7 @@ class WikiAuthoringService:
         workspace_id: str,
         *,
         owner_id: str,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         notes = payload.notes.strip()
         if not notes:
@@ -194,6 +196,7 @@ class WikiAuthoringService:
             workspace_id=workspace_id,
             owner_id=owner_id,
             source_id=source_id,
+            phase=phase,
             batch_payload={
                 "workspace_id": workspace_id,
                 "source_id": source_id,
@@ -202,6 +205,7 @@ class WikiAuthoringService:
                 "chapter_hint": payload.chapter_hint,
                 "chapter": chapter,
                 "status": "transcribed",
+                "phase": phase if phase in ("I", "II") else "I",
                 "entries": [],
                 "unparsed_fragments": [],
                 "attachments": [],
@@ -217,6 +221,7 @@ class WikiAuthoringService:
         chapter_hint: str | None,
         title: str | None,
         files: list[tuple[str, str | None, bytes]],
+        phase: str | None = None,
     ) -> dict[str, Any]:
         if not (source_id or "").strip():
             raise WikiAuthoringError("source_id is required for file ingest.")
@@ -288,8 +293,10 @@ class WikiAuthoringService:
             workspace_id=workspace_id,
             owner_id=owner_id,
             source_id=source_id,
+            phase=phase,
             batch_payload={
                 "id": batch_id,
+                "phase": phase if phase in ("I", "II") else "I",
                 "workspace_id": workspace_id,
                 "source_id": source_id,
                 "title": display_title,
@@ -318,6 +325,7 @@ class WikiAuthoringService:
         category: str | None = None,
         items: list[dict[str, Any]] | None = None,
         origin: dict[str, Any] | None = None,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         existing_entries = await self._list_all_entries(workspace_id)
         entry_origin = origin if isinstance(origin, dict) and origin.get("kind") else {"kind": "manual"}
@@ -344,6 +352,7 @@ class WikiAuthoringService:
 
         rows = await self.wiki_entries.insert_many(
             [
+                with_phase(
                 {
                     "workspace_id": workspace_id,
                     "preferred_label": candidate.label,
@@ -361,6 +370,8 @@ class WikiAuthoringService:
                     "evidence": _reader_define_evidence(candidate.origin),
                     "origin": candidate.origin,
                 },
+                phase,
+                ),
             ],
         )
         await self._embed_entries([str(rows[0]["id"])])
@@ -458,8 +469,11 @@ class WikiAuthoringService:
         owner_id: str,
         source_id: str,
         batch_payload: dict[str, Any],
+        phase: str | None = None,
     ) -> dict[str, Any]:
+        chosen = phase if phase in ("I", "II") else batch_payload.get("phase")
         run = await self.production_runs.create(
+            with_phase(
             {
                 "workspace_id": workspace_id,
                 "owner_id": owner_id,
@@ -468,6 +482,8 @@ class WikiAuthoringService:
                 "pipeline": build_pipeline(["wiki_knowledge"]),
                 "status": "queued",
             },
+            chosen if isinstance(chosen, str) else None,
+            ),
         )
         batch_payload = {**batch_payload, "production_run_id": run["id"]}
         try:

@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 
@@ -12,10 +13,11 @@ class ArtifactRepository:
         workspace_id: str,
         *,
         artifact_type: str | None = None,
+        phase: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
-        filters: dict[str, str] = {"workspace_id": f"eq.{workspace_id}"}
+        filters: dict[str, str] = {"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)}
 
         if artifact_type:
             filters["artifact_type"] = f"eq.{artifact_type}"

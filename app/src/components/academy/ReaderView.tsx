@@ -26,6 +26,7 @@ import {
   type CSSProperties,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
@@ -172,6 +173,7 @@ export function ReaderView({
   onOpen?: (page: AcademyPage, scope: AcademyScope) => void
 }) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { sources, wikiEntries, addWikiEntry, isLoading } = useWorkspaceData()
   const { approvedUser } = useAuth()
   const { compact } = useAcademyChrome()
@@ -645,7 +647,7 @@ export function ReaderView({
           ...(context.sequenceIndex != null ? { sequence_index: context.sequenceIndex } : {}),
           ...(context.current.trim() ? { passage: context.current.trim() } : {}),
         },
-      })
+      }, phase)
       addWikiEntry(entry)
       setDefinePop({ kind: 'wiki', entryId: entry.id, left, bottom })
       window.getSelection()?.removeAllRanges()
@@ -658,7 +660,7 @@ export function ReaderView({
           : prev,
       )
     }
-  }, [definePop, workspaceId, addWikiEntry])
+  }, [definePop, phase, workspaceId, addWikiEntry])
 
   const wikiPopEntry =
     definePop?.kind === 'wiki' ? entryById.get(definePop.entryId) : undefined

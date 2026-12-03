@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 
@@ -11,12 +12,13 @@ class AssessmentRepository:
         self,
         workspace_id: str,
         *,
+        phase: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "flashcards",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)},
             order="created_at.desc",
             limit=limit,
             offset=offset,
@@ -44,12 +46,13 @@ class AssessmentRepository:
         self,
         workspace_id: str,
         *,
+        phase: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "quizzes",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)},
             order="created_at.desc",
             limit=limit,
             offset=offset,
@@ -87,12 +90,13 @@ class AssessmentRepository:
         self,
         workspace_id: str,
         *,
+        phase: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "scenarios",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)},
             order="created_at.desc",
             limit=limit,
             offset=offset,

@@ -18,6 +18,19 @@ export function rewardBandFor(rank: number): RewardBand {
   return REWARD_BANDS.find((band) => rank <= band.maxRank) ?? REWARD_BANDS[REWARD_BANDS.length - 1]
 }
 
+export type AwardId = 'academic_champion' | 'academic_weapon'
+
+export const AWARD_LABELS: Record<AwardId, string> = {
+  academic_champion: 'Academic Champion',
+  academic_weapon: 'Academic Weapon',
+}
+
+export function awardsForRank(rank: number | null | undefined): AwardId[] {
+  if (rank == null || rank < 1 || rank > 10) return []
+  if (rank === 1) return ['academic_champion', 'academic_weapon']
+  return ['academic_weapon']
+}
+
 export function groupByRewardBand<T extends { rank: number }>(
   entries: readonly T[],
 ): { band: RewardBand; entries: T[] }[] {

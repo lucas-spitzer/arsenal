@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from app.config import Settings
+from app.phase import with_phase
 from app.pipeline import build_pipeline
 from app.repositories.artifacts import ArtifactRepository
 from app.repositories.narration_segments import NarrationSegmentRepository
@@ -50,6 +51,7 @@ async def _create_wiki_knowledge_batches(
     source_ids: list[str],
     sources: list[dict[str, Any]],
     batches: WikiIngestBatchRepository,
+    phase: str | None = None,
 ) -> None:
     by_id = {str(source["id"]): source for source in sources}
     for source_id in source_ids:
@@ -60,6 +62,7 @@ async def _create_wiki_knowledge_batches(
             )
         filename = str(source.get("filename") or "Notes")
         await batches.insert(
+            with_phase(
             {
                 "workspace_id": workspace_id,
                 "source_id": source_id,
@@ -74,6 +77,8 @@ async def _create_wiki_knowledge_batches(
                 "attachments": [_source_wiki_attachment(source)],
                 "transcription_error": None,
             },
+            phase or (source.get("phase") if isinstance(source.get("phase"), str) else None),
+            ),
         )
 
 
@@ -92,6 +97,7 @@ async def create_and_enqueue_production_run(
     narration_segments: NarrationSegmentRepository | None = None,
     artifacts: ArtifactRepository | None = None,
     storage: SupabaseStorageClient | None = None,
+    phase: str | None = None,
 ) -> dict[str, Any]:
     if any(source.get("source_kind") == "structured_data" for source in sources or []):
         raise ProductionRunValidationError(
@@ -135,14 +141,17 @@ async def create_and_enqueue_production_run(
     pipeline = build_pipeline(target_artifacts)
 
     row = await production_runs.create(
-        {
-            "workspace_id": workspace_id,
-            "owner_id": owner_id,
-            "source_ids": source_ids,
-            "target_artifacts": target_artifacts,
-            "pipeline": pipeline,
-            "status": "queued",
-        },
+        with_phase(
+            {
+                "workspace_id": workspace_id,
+                "owner_id": owner_id,
+                "source_ids": source_ids,
+                "target_artifacts": target_artifacts,
+                "pipeline": pipeline,
+                "status": "queued",
+            },
+            phase,
+        ),
     )
 
     if "wiki_knowledge" in target_artifacts:
@@ -164,6 +173,7 @@ async def create_and_enqueue_production_run(
                 source_ids=source_ids,
                 sources=sources or [],
                 batches=batches,
+                phase=phase,
             )
         except Exception as exc:
             logger.exception(

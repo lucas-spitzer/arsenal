@@ -1,5 +1,6 @@
 import { ExternalLink, Pencil, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import {
   fileTypeLabel,
@@ -107,6 +108,7 @@ function LinkForm({
 
 export function FoundryObjectives() {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const workspaceId = activeWorkspace?.id ?? null
   const { lessons, error, hasLoaded, isLoading, reload } = useLessons(workspaceId)
 
@@ -173,7 +175,7 @@ export function FoundryObjectives() {
     setFormError(null)
     try {
       if (editor.mode === 'create') {
-        await createLesson(workspaceId, { ...fields, objectives: parsedObjectives })
+        await createLesson(workspaceId, { ...fields, objectives: parsedObjectives }, phase)
       } else {
         const { lesson } = editor
         const changed =

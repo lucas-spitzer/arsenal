@@ -175,8 +175,66 @@ def _dashboard(service: AtlasService, user: CurrentUser, **kwargs: Any):
             subject_kind=kwargs.get("subject_kind"),
             subject_id=kwargs.get("subject_id"),
             tz="UTC",
+            phase=kwargs.get("phase"),
         )
     )
+
+
+def test_dashboard_counts_only_the_selected_phase() -> None:
+    class PhasedQuizzes(_Assessments):
+        async def list_quizzes(self, workspace_id: str, *, limit: int, offset: int) -> list[dict[str, Any]]:
+            if offset:
+                return []
+            rows = list(QUIZZES.values())
+            rows.append(
+                {
+                    "id": "q-two",
+                    "phase": "II",
+                    "source_id": "src-1",
+                    "lesson_id": None,
+                    "question": "Phase II question",
+                }
+            )
+            return rows
+
+    atlas = _Atlas()
+
+    async def answers(workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [
+            {"quiz_id": "q-class", "is_correct": True, "submitted_at": "2026-11-24T12:00:00+00:00"},
+            {"quiz_id": "q-two", "is_correct": False, "submitted_at": "2026-11-24T12:00:00+00:00"},
+        ]
+
+    async def progress(workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [
+            {"quiz_id": "q-class", "correct_count": 1, "incorrect_count": 2, "mastered_at": None},
+            {"quiz_id": "q-two", "correct_count": 0, "incorrect_count": 4, "mastered_at": None},
+        ]
+
+    async def events(workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        return [
+            {"quiz_id": "q-class", "points": 5, "created_at": "2026-11-24T12:00:00+00:00"},
+            {"quiz_id": "q-two", "points": 9, "created_at": "2026-11-24T12:00:00+00:00"},
+        ]
+
+    atlas.list_answers_for_user = answers  # type: ignore[method-assign]
+    atlas.list_progress_for_user = progress  # type: ignore[method-assign]
+    atlas.list_score_events_for_user = events  # type: ignore[method-assign]
+    service, _ = _service()
+    service.atlas = atlas  # type: ignore[assignment]
+    service.assessments = PhasedQuizzes()  # type: ignore[assignment]
+    student = CurrentUser(id="student-1", email="s@example.com", role="student")
+
+    phase_two = _dashboard(service, student, phase="II")
+    phase_one = _dashboard(service, student, phase="I")
+
+    assert phase_two.summary.lifetime_ap == 9
+    assert phase_two.summary.questions_answered == 1
+    assert phase_two.summary.accuracy == 0
+    assert phase_two.summary.total_questions == 1
+    assert [row.quiz_id for row in phase_two.weak_questions] == ["q-two"]
+    assert phase_one.summary.lifetime_ap == 5
+    assert [row.quiz_id for row in phase_one.weak_questions] == ["q-class"]
 
 
 def test_student_cannot_open_another_students_dashboard() -> None:

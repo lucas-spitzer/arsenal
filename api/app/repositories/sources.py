@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 
@@ -36,12 +37,15 @@ class SourceRepository:
         self,
         workspace_id: str,
         owner_id: str,
+        *,
+        phase: str | None = None,
     ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "sources",
             filters={
                 "workspace_id": f"eq.{workspace_id}",
                 "owner_id": f"eq.{owner_id}",
+                **phase_filter(phase),
             },
             order="created_at.desc",
         )

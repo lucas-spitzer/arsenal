@@ -120,7 +120,7 @@ class FakeLessonRepo:
         self.deleted_resources: list[str] = []
         self.resource_updates: list[tuple[str, dict[str, Any]]] = []
 
-    async def list_with_children(self, workspace_id: str) -> list[dict[str, Any]]:
+    async def list_with_children(self, workspace_id: str, *, phase: str | None = None) -> list[dict[str, Any]]:
         return group_lessons(
             [row for row in self.lessons if row["workspace_id"] == workspace_id],
             self.objectives,
@@ -282,7 +282,7 @@ def test_create_lesson_saves_objectives_and_queues_index() -> None:
         objectives=[{"text": "Define the four cardinal virtues.", "code": " MCS-VALU-1002m "}],  # type: ignore[list-item]
     )
 
-    result = asyncio.run(create_lesson(payload, _workspace(), _user(), repo, queue))  # type: ignore[arg-type]
+    result = asyncio.run(create_lesson(payload, _workspace(), _user(), repo, queue, phase=None))  # type: ignore[arg-type]
 
     assert result.title == "Cardinal Virtues"
     assert result.sort_order == 1
@@ -293,7 +293,7 @@ def test_create_lesson_saves_objectives_and_queues_index() -> None:
 def test_create_lesson_duplicate_title_409() -> None:
     with pytest.raises(HTTPException) as exc:
         asyncio.run(
-            create_lesson(LessonCreate(title="Decision Making"), _workspace(), _user(), FakeLessonRepo(duplicate_title=True), FakeQueue())  # type: ignore[arg-type]
+            create_lesson(LessonCreate(title="Decision Making"), _workspace(), _user(), FakeLessonRepo(duplicate_title=True), FakeQueue(), phase=None)  # type: ignore[arg-type]
         )
     assert exc.value.status_code == 409
 

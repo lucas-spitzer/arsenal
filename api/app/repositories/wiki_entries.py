@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 # PostgREST returns at most this many rows per request.
@@ -42,6 +43,7 @@ class WikiEntryRepository:
         *,
         status: str | None = None,
         search: str | None = None,
+        phase: str | None = None,
         limit: int | None = 500,
         offset: int = 0,
     ) -> list[dict[str, Any]]:
@@ -51,7 +53,7 @@ class WikiEntryRepository:
         limit is requested in pages of ``_REST_PAGE`` so a cap on one response
         cannot hide the rest.
         """
-        filters = self._filters(workspace_id, status=status, search=search)
+        filters = self._filters(workspace_id, status=status, search=search, phase=phase)
         if limit is None:
             return await self._every_page(filters, offset=offset)
 
@@ -100,8 +102,9 @@ class WikiEntryRepository:
         *,
         status: str | None,
         search: str | None,
+        phase: str | None = None,
     ) -> dict[str, str]:
-        filters: dict[str, str] = {"workspace_id": f"eq.{workspace_id}"}
+        filters: dict[str, str] = {"workspace_id": f"eq.{workspace_id}", **phase_filter(phase)}
         if status:
             filters["status"] = f"eq.{status}"
         if search:

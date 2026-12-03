@@ -2,6 +2,7 @@ import { MessageCircle, MessagesSquare, Plus, Send, Trash2, X } from 'lucide-rea
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import {
   createThread,
@@ -52,6 +53,7 @@ export function DiscussionsView({
 }) {
   const { approvedUser } = useAuth()
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const canChooseStyle = isAdminAccess(approvedUser?.role)
   const { wikiEntries, sources: workspaceSources } = useWorkspaceData()
   const { sources } = useOutputs()
@@ -102,7 +104,7 @@ export function DiscussionsView({
     if (!workspaceId) return
     let cancelled = false
     setThreadsLoaded(false)
-    listThreads(workspaceId)
+    listThreads(workspaceId, phase)
       .then((rows) => {
         if (cancelled) return
         setThreads(rows)
@@ -116,7 +118,7 @@ export function DiscussionsView({
     return () => {
       cancelled = true
     }
-  }, [workspaceId])
+  }, [phase, workspaceId])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const openedInitialRef = useRef<string | null>(null)
@@ -246,7 +248,7 @@ export function DiscussionsView({
         // An ELO starter is the student's first message. The server answers it.
         // seed_prompt is only the blank-thread welcome.
         seed_prompt: wikiEntryId ? null : DEFAULT_SEED_PROMPT,
-      })
+      }, phase)
       setThreads((rows) => [detail, ...rows])
       setActiveThread(detail)
       setMessages(detail.messages)

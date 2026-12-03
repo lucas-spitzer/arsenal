@@ -88,6 +88,7 @@ class AtlasMeResponse(BaseModel):
     accuracy: float | None
     questions_answered: int
     correct_answers: int
+    phase_i_rank: int | None = None
 
 
 class AtlasAccessResponse(BaseModel):

@@ -12,6 +12,7 @@ const emptyMe: AtlasMe = {
   accuracy: null,
   questions_answered: 0,
   correct_answers: 0,
+  phase_i_rank: null,
 }
 
 export function AtlasProvider({ children }: { children: ReactNode }) {

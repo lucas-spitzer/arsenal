@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 LESSONS = "lessons"
@@ -11,10 +12,14 @@ class LessonRepository:
     def __init__(self, db: SupabaseRestClient) -> None:
         self.db = db
 
-    async def list_with_children(self, workspace_id: str) -> list[dict[str, Any]]:
+    async def list_with_children(self, workspace_id: str, *, phase: str | None = None) -> list[dict[str, Any]]:
         """Every class in the workspace with its ordered ELOs and resources nested."""
         scope = {"workspace_id": f"eq.{workspace_id}"}
-        lessons = await self.db.select_many(LESSONS, filters=scope, order="sort_order.asc,title.asc")
+        lessons = await self.db.select_many(
+            LESSONS,
+            filters={**scope, **phase_filter(phase)},
+            order="sort_order.asc,title.asc",
+        )
         objectives = await self.db.select_many(OBJECTIVES, filters=scope, order="position.asc")
         resources = await self.db.select_many(
             RESOURCES, filters=scope, order="position.asc,created_at.asc"

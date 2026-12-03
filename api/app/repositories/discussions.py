@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from app.phase import phase_filter
 from app.services.supabase_rest import SupabaseRestClient
 
 
@@ -8,12 +9,19 @@ class DiscussionRepository:
     def __init__(self, db: SupabaseRestClient) -> None:
         self.db = db
 
-    async def list_threads(self, workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+    async def list_threads(
+        self,
+        workspace_id: str,
+        user_id: str,
+        *,
+        phase: str | None = None,
+    ) -> list[dict[str, Any]]:
         return await self.db.select_many(
             "discussion_threads",
             filters={
                 "workspace_id": f"eq.{workspace_id}",
                 "user_id": f"eq.{user_id}",
+                **phase_filter(phase),
             },
             order="updated_at.desc",
         )

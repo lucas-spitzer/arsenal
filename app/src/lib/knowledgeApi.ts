@@ -1,4 +1,6 @@
 import { getAccessToken } from '../features/auth/authService'
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { ApiError, apiRequest, apiRequestVoid, apiUrl, hasApiBaseUrl, parseApiErrorMessage } from './apiClient'
 import type { AnswerPool } from './answerPool'
 import type { AssessmentVisual } from './workspaceApi'
@@ -165,8 +167,11 @@ function json<TResponse>(path: string, method: string, body?: unknown): Promise<
   return apiRequest(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 }
 
-export function listKnowledgeProjects(workspaceId: string): Promise<KnowledgeProjectSummary[]> {
-  return apiRequest(`/workspaces/${workspaceId}/knowledge-projects`)
+export function listKnowledgeProjects(
+  workspaceId: string,
+  phase?: Phase,
+): Promise<KnowledgeProjectSummary[]> {
+  return apiRequest(withPhase(`/workspaces/${workspaceId}/knowledge-projects`, phase))
 }
 
 export function getKnowledgeProject(projectId: string): Promise<KnowledgeProjectDetail> {
@@ -185,6 +190,7 @@ export type KnowledgeHome =
 export function createKnowledgeProject(
   workspaceId: string,
   input: { title: string; files: File[]; home: KnowledgeHome },
+  phase?: Phase,
 ): Promise<KnowledgeProjectDetail> {
   const form = new FormData()
   form.set('title', input.title)
@@ -192,7 +198,7 @@ export function createKnowledgeProject(
   else if (input.home.kind === 'lesson') form.set('lesson_id', input.home.lessonId)
   else form.set('many_classes', 'true')
   for (const file of input.files) form.append('file', file)
-  return postForm(`/workspaces/${workspaceId}/knowledge-projects`, form)
+  return postForm(withPhase(`/workspaces/${workspaceId}/knowledge-projects`, phase), form)
 }
 
 export function updateKnowledgeProject(

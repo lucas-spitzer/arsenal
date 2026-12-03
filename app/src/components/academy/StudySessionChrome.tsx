@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Lesson } from '../../lib/lessonsApi'
 import { useAcademyChrome } from './academyChromeContext'
+import { PhaseSelect } from './PhaseSelect'
 import { StudentIdentity } from './StudentIdentity'
 
 /* Shared chrome for the live study views (Flashcards, Quiz, Scenarios,
@@ -49,6 +50,7 @@ export function StudyHead({
       <div className="study-session__head-side">
         {children}
         <StudentIdentity />
+        <PhaseSelect />
       </div>
     </header>
   )

@@ -167,6 +167,7 @@ class AssistantService:
         request: AssistantChatRequest,
         workspace_id: str,
         elo_check: EloCheck | None = None,
+        phase: str | None = None,
     ) -> AssistantChatResponse:
         latest_user = next(
             (m.content for m in reversed(request.messages) if m.role == "user"),
@@ -178,6 +179,7 @@ class AssistantService:
             workspace_id,
             source_ids=request.source_ids,
             lesson_ids=request.lesson_ids,
+            phase=phase,
         )
         if not chunks and elo_check is None:
             return _no_context_response()

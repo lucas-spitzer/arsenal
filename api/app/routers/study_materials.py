@@ -8,6 +8,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from app.artifact_paths import next_available_slug, storage_slug, study_material_file_path
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_admin, require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase, with_phase
 from app.dependencies.services import (
     get_production_run_repository,
     get_stage_settings_repository,
@@ -156,8 +158,9 @@ async def list_study_materials(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: User,
     repo: Repo,
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> list[StudyMaterialResponse]:
-    rows = await repo.list_for_workspace(workspace.id, user.id)
+    rows = await repo.list_for_workspace(workspace.id, user.id, phase=phase)
     counts: dict[str, int] = {}
     for component in await repo.list_components_for_workspace(workspace.id):
         key = str(component["study_material_id"])
@@ -178,6 +181,7 @@ async def create_study_material(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: User,
     repo: Repo,
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> StudyMaterialResponse:
     try:
         theme = get_theme(payload.theme_id)
@@ -189,6 +193,7 @@ async def create_study_material(
     title = " ".join(payload.title.split())
     taken = await repo.list_slugs_for_workspace(workspace.id)
     row = await repo.create(
+        with_phase(
         {
             "workspace_id": workspace.id,
             "owner_id": user.id,
@@ -199,6 +204,8 @@ async def create_study_material(
             "options": options,
             "status": "configuring",
         },
+        phase,
+        ),
     )
     return await _detail(repo, row)
 
@@ -436,15 +443,18 @@ async def generate_study_material(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     run = await production_runs.create(
-        {
-            "workspace_id": material["workspace_id"],
-            "owner_id": user.id,
-            "label": material["title"],
-            "source_ids": [],
-            "target_artifacts": [STUDY_MATERIAL_TARGET],
-            "pipeline": build_study_material_pipeline(),
-            "status": "queued",
-        },
+        with_phase(
+            {
+                "workspace_id": material["workspace_id"],
+                "owner_id": user.id,
+                "label": material["title"],
+                "source_ids": [],
+                "target_artifacts": [STUDY_MATERIAL_TARGET],
+                "pipeline": build_study_material_pipeline(),
+                "status": "queued",
+            },
+            material.get("phase") if isinstance(material.get("phase"), str) else None,
+        ),
     )
     updated = await repo.update(
         material_id,

@@ -27,6 +27,7 @@ import {
 import { collapseDuplicateNarrationArtifacts } from '../../lib/foundryMappers'
 import { isAdminAccess } from '../auth/access'
 import { useAuth } from '../auth/authContext'
+import { usePhase } from '../phase/phaseContext'
 import { useWorkspace } from './workspaceContext'
 import { WorkspaceDataContext } from './workspaceDataContext'
 
@@ -39,6 +40,7 @@ interface WorkspaceDataProviderProps {
 
 export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { approvedUser } = useAuth()
   const isAdmin = isAdminAccess(approvedUser?.role)
   const workspaceId = activeWorkspace?.id ?? null
@@ -57,25 +59,23 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
   const [catalogWorkspaceId, setCatalogWorkspaceId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const refreshInFlight = useRef(false)
-  const workspaceIdRef = useRef(workspaceId)
-  workspaceIdRef.current = workspaceId
+  const requestId = useRef(0)
 
   const refresh = useCallback(async () => {
-    if (!workspaceId || refreshInFlight.current) {
+    if (!workspaceId) {
       return
     }
 
+    const id = ++requestId.current
     const refreshWorkspaceId = workspaceId
-    refreshInFlight.current = true
+    const refreshPhase = phase
     setIsLoading(true)
     setError(null)
 
     try {
-      const catalog = await getLibrary(refreshWorkspaceId)
+      const catalog = await getLibrary(refreshWorkspaceId, refreshPhase)
 
-      // Drop stale results if the active workspace changed mid-flight.
-      if (refreshWorkspaceId !== workspaceIdRef.current) {
+      if (id !== requestId.current) {
         return
       }
 
@@ -94,31 +94,30 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         return
       }
 
-      const nextRuns = await listProductionRuns(refreshWorkspaceId)
-      if (refreshWorkspaceId !== workspaceIdRef.current) {
+      const nextRuns = await listProductionRuns(refreshWorkspaceId, refreshPhase)
+      if (id !== requestId.current) {
         return
       }
       const stageRunEntries = await Promise.all(
         nextRuns.map(async (run) => [run.id, await listStageRuns(run.id)] as const),
       )
-      if (refreshWorkspaceId !== workspaceIdRef.current) {
+      if (id !== requestId.current) {
         return
       }
       setProductionRuns(nextRuns)
       setStageRunsByRunId(Object.fromEntries(stageRunEntries))
     } catch (loadError) {
-      if (refreshWorkspaceId !== workspaceIdRef.current) {
+      if (id !== requestId.current) {
         return
       }
       setError(loadError instanceof Error ? loadError.message : 'Failed to load workspace data.')
     } finally {
-      if (refreshWorkspaceId === workspaceIdRef.current) {
+      if (id === requestId.current) {
         setCatalogWorkspaceId(refreshWorkspaceId)
         setIsLoading(false)
       }
-      refreshInFlight.current = false
     }
-  }, [isAdmin, workspaceId])
+  }, [isAdmin, phase, workspaceId])
 
   useEffect(() => {
     if (!workspaceId) {
@@ -182,11 +181,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const source = await uploadSourceRequest(workspaceId, file)
+      const source = await uploadSourceRequest(workspaceId, file, phase)
       await refresh()
       return source
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const createReferenceSource = useCallback(
@@ -195,11 +194,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const source = await createReferenceSourceRequest(workspaceId, request)
+      const source = await createReferenceSourceRequest(workspaceId, request, phase)
       await refresh()
       return source
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const uploadStructuredData = useCallback(
@@ -208,11 +207,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const source = await uploadStructuredDataRequest(workspaceId, file)
+      const source = await uploadStructuredDataRequest(workspaceId, file, phase)
       await refresh()
       return source
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const uploadLibraryArtifact = useCallback(
@@ -221,11 +220,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const result = await uploadLibraryArtifactRequest(workspaceId, request)
+      const result = await uploadLibraryArtifactRequest(workspaceId, request, phase)
       await refresh()
       return result
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const uploadArtifact = useCallback(
@@ -234,11 +233,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const artifact = await uploadArtifactRequest(workspaceId, file)
+      const artifact = await uploadArtifactRequest(workspaceId, file, phase)
       await refresh()
       return artifact
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const createProductionRun = useCallback(
@@ -251,11 +250,11 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
         throw new Error('No active workspace.')
       }
 
-      const run = await createProductionRunRequest(workspaceId, payload)
+      const run = await createProductionRunRequest(workspaceId, payload, phase)
       await refresh()
       return run
     },
-    [workspaceId, refresh],
+    [phase, workspaceId, refresh],
   )
 
   const deleteProductionRun = useCallback(

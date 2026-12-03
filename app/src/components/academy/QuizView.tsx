@@ -1,6 +1,7 @@
 import { Info, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAtlas } from '../../features/atlas/atlasContext'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import {
@@ -35,6 +36,7 @@ export function QuizView({
   lessonId?: string | null
 }) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { quizzes, sources } = useWorkspaceData()
   const { lessons } = useLessons(activeWorkspace?.id ?? null)
   const { setLifetimeAp } = useAtlas()
@@ -101,7 +103,7 @@ export function QuizView({
         exam_type: mode,
         subject_kind: mode === 'subject' ? subjectKind : null,
         subject_id: mode === 'subject' ? subjectId || null : null,
-      })
+      }, phase)
       setAttempt(next)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not start the exam.')

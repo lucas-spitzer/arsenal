@@ -146,6 +146,7 @@ class AtlasService:
         return await self.atlas.upsert_competition(
             {
                 "workspace_id": workspace_id,
+                "phase": "I",
                 "starts_at": now,
                 "ends_at": DEFAULT_ENDS_AT,
                 "platoon_goal": None,
@@ -194,11 +195,14 @@ class AtlasService:
         workspace_id: str,
         owner_id: str,
         payload: ExamStartRequest,
+        phase: str | None = None,
     ) -> ExamAttemptResponse:
         await self.ensure_access(user, workspace_id)
         quizzes = await self.list_all_quizzes(workspace_id)
-        sources = await self.sources.list_for_workspace(workspace_id, owner_id)
-        lesson_rows = await self.lessons.list_with_children(workspace_id)
+        if phase in ("I", "II"):
+            quizzes = [row for row in quizzes if row.get("phase", "I") == phase]
+        sources = await self.sources.list_for_workspace(workspace_id, owner_id, phase=phase)
+        lesson_rows = await self.lessons.list_with_children(workspace_id, phase=phase)
         try:
             if payload.exam_type == "full_practice":
                 questions, snapshot = assemble_full_practice(quizzes, sources, lesson_rows)
@@ -463,8 +467,11 @@ class AtlasService:
         )
 
     async def me(self, *, user: CurrentUser, workspace_id: str) -> AtlasMeResponse:
-        await self.ensure_access(user, workspace_id)
-        return await self._stats_for_user(workspace_id, user.id)
+        competition = await self.ensure_access(user, workspace_id)
+        stats = await self._stats_for_user(workspace_id, user.id)
+        entries = await self._competition_standings(workspace_id, competition)
+        rank = next((entry.rank for entry in entries if entry.user_id == user.id), None)
+        return stats.model_copy(update={"phase_i_rank": rank})
 
     async def leaderboard(self, *, user: CurrentUser, workspace_id: str) -> LeaderboardResponse:
         competition = await self.ensure_access(user, workspace_id)
@@ -521,6 +528,7 @@ class AtlasService:
         subject_kind: str | None,
         subject_id: str | None,
         tz: str | None,
+        phase: str | None = None,
     ) -> DashboardResponse:
         competition = await self.ensure_access(user, workspace_id)
         target = user_id or user.id
@@ -555,8 +563,19 @@ class AtlasService:
                 self.sources.list_for_workspace(workspace_id, owner_id),
                 self.lessons.list_with_children(workspace_id),
             )
-        learners = max(1, len({str(row.get("user_id")) for row in answers if row.get("user_id")}))
+        if phase in ("I", "II"):
+            quiz_rows = [row for row in quiz_rows if (row.get("phase") or "I") == phase]
         quizzes = {str(row["id"]): row for row in quiz_rows}
+        if phase in ("I", "II"):
+            phase_ids = set(quizzes)
+
+            def in_phase(row: dict[str, Any]) -> bool:
+                return str(row.get("quiz_id") or "") in phase_ids
+
+            answers = [row for row in answers if in_phase(row)]
+            progress = [row for row in progress if in_phase(row)]
+            events = [row for row in events if in_phase(row)]
+        learners = max(1, len({str(row.get("user_id")) for row in answers if row.get("user_id")}))
         names: dict[tuple[str, str], str] = {
             ("source", str(row["id"])): source_label(row) for row in source_rows
         }
@@ -854,6 +873,7 @@ class AtlasService:
                             "answer_id": answer["id"],
                             "event_type": event_type,
                             "points": points,
+                            "phase": quiz.get("phase") if quiz.get("phase") in ("I", "II") else "I",
                         }
                         for event_type, points in events
                     ]
@@ -937,9 +957,31 @@ class AtlasService:
             for row in auth_users
             if row.get("email") and row.get("id")
         }
-        events = await self.atlas.list_score_events_for_workspace(workspace_id)
-        progress = await self.atlas.list_progress_for_workspace(workspace_id)
-        answers = await self.atlas.list_answers_for_workspace(workspace_id)
+        events = [
+            row
+            for row in await self.atlas.list_score_events_for_workspace(workspace_id)
+            if row.get("phase", "I") == "I"
+        ]
+        phase_two_quizzes = {
+            str(row["id"])
+            for row in await self.list_all_quizzes(workspace_id)
+            if row.get("phase") == "II"
+        }
+
+        def counts_here(row: dict[str, Any]) -> bool:
+            quiz_id = row.get("quiz_id")
+            return not quiz_id or str(quiz_id) not in phase_two_quizzes
+
+        progress = [
+            row
+            for row in await self.atlas.list_progress_for_workspace(workspace_id)
+            if counts_here(row)
+        ]
+        answers = [
+            row
+            for row in await self.atlas.list_answers_for_workspace(workspace_id)
+            if counts_here(row)
+        ]
         competition = await self.atlas.get_competition(workspace_id)
         end = competition_end(competition) if competition else None
         now = self._clock()

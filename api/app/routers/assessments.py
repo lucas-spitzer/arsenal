@@ -6,6 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.config import Settings, get_settings
 from app.access import can_read_flashcards, can_read_library, is_admin
 from app.dependencies.auth import require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase
+from app.dependencies.phase import read_phase
+from app.phase import Phase
 from app.dependencies.services import (
     get_artifact_repository,
     get_assessment_repository,
@@ -101,24 +105,39 @@ async def with_signed_visuals(
     return prepared
 
 
-async def list_every_flashcard(assessments: AssessmentRepository, workspace_id: str) -> list[dict[str, Any]]:
+async def list_every_flashcard(
+    assessments: AssessmentRepository,
+    workspace_id: str,
+    *,
+    phase: str | None = None,
+) -> list[dict[str, Any]]:
     """Every flashcard in the workspace. One page hides a large class guide."""
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
-        batch = await assessments.list_flashcards(workspace_id, limit=_LIBRARY_PAGE, offset=offset)
+        batch = await assessments.list_flashcards(
+            workspace_id,
+            phase=phase,
+            limit=_LIBRARY_PAGE,
+            offset=offset,
+        )
         rows.extend(batch)
         if len(batch) < _LIBRARY_PAGE:
             return rows
         offset += _LIBRARY_PAGE
 
 
-async def list_every_quiz(assessments: AssessmentRepository, workspace_id: str) -> list[dict[str, Any]]:
+async def list_every_quiz(
+    assessments: AssessmentRepository,
+    workspace_id: str,
+    *,
+    phase: str | None = None,
+) -> list[dict[str, Any]]:
     """Every quiz in the workspace. One page hides older class packs from Library."""
     rows: list[dict[str, Any]] = []
     offset = 0
     while True:
-        batch = await assessments.list_quizzes(workspace_id, limit=_LIBRARY_PAGE, offset=offset)
+        batch = await assessments.list_quizzes(workspace_id, phase=phase, limit=_LIBRARY_PAGE, offset=offset)
         rows.extend(batch)
         if len(batch) < _LIBRARY_PAGE:
             return rows
@@ -137,6 +156,7 @@ async def load_library_catalog(
     storage: SupabaseStorageClient,
     settings: Settings,
     reveal_elo_answers: bool = True,
+    phase: str | None = None,
 ) -> LibraryCatalogResponse:
     (
         source_rows,
@@ -147,13 +167,13 @@ async def load_library_catalog(
         scenario_rows,
         title_rows,
     ) = await asyncio.gather(
-        sources.list_for_workspace(workspace_id, owner_id),
-        artifacts.list_for_workspace(workspace_id),
-        wiki_entries.list_for_workspace(workspace_id, limit=None),
-        list_every_flashcard(assessments, workspace_id),
-        list_every_quiz(assessments, workspace_id),
-        assessments.list_scenarios(workspace_id),
-        projects.list_titles(workspace_id),
+        sources.list_for_workspace(workspace_id, owner_id, phase=phase),
+        artifacts.list_for_workspace(workspace_id, phase=phase),
+        wiki_entries.list_for_workspace(workspace_id, phase=phase, limit=None),
+        list_every_flashcard(assessments, workspace_id, phase=phase),
+        list_every_quiz(assessments, workspace_id, phase=phase),
+        assessments.list_scenarios(workspace_id, phase=phase),
+        projects.list_titles(workspace_id, phase=phase),
     )
     artifact_rows, signed_flashcards, signed_quizzes, signed_scenarios = await asyncio.gather(
         with_audiobook_durations(
@@ -193,6 +213,7 @@ async def get_library(
     projects: Annotated[KnowledgeProjectRepository, Depends(get_knowledge_project_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
     settings: Annotated[Settings, Depends(get_settings)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> LibraryCatalogResponse:
     catalog = await load_library_catalog(
         workspace_id=workspace.id,
@@ -205,6 +226,7 @@ async def get_library(
         storage=storage,
         settings=settings,
         reveal_elo_answers=is_admin(user),
+        phase=phase,
     )
     if can_read_flashcards(user):
         return catalog

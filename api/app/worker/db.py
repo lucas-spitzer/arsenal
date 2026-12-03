@@ -473,9 +473,77 @@ class WorkerDatabase:
         )
         return rows or []
 
+    def _phase_map(self, table: str, ids: set[str]) -> dict[str, str]:
+        if not ids:
+            return {}
+        rows = self._request(
+            "GET",
+            table,
+            params={"select": "id,phase", "id": f"in.({','.join(sorted(ids))})"},
+        ) or []
+        return {
+            str(row["id"]): row["phase"] if row.get("phase") in ("I", "II") else "I"
+            for row in rows
+        }
+
+    def _stamp_phase(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Generated rows keep the phase of the book, class, project, or run that made them."""
+        pending = [index for index, row in enumerate(rows) if row.get("phase") not in ("I", "II")]
+        if not pending:
+            return rows
+
+        def collect(key: str) -> set[str]:
+            found: set[str] = set()
+            for index in pending:
+                row = rows[index]
+                value = row.get(key)
+                if isinstance(value, str) and value:
+                    found.add(value)
+                origin = row.get("origin") if isinstance(row.get("origin"), dict) else {}
+                nested = origin.get(key)
+                if isinstance(nested, str) and nested:
+                    found.add(nested)
+                if key == "source_id":
+                    evidence = row.get("evidence")
+                    if isinstance(evidence, list) and evidence and isinstance(evidence[0], dict):
+                        source_id = evidence[0].get("source_id")
+                        if isinstance(source_id, str) and source_id:
+                            found.add(source_id)
+            return found
+
+        sources = self._phase_map("sources", collect("source_id"))
+        projects = self._phase_map("knowledge_projects", collect("knowledge_project_id"))
+        lessons = self._phase_map("lessons", collect("lesson_id"))
+        runs = self._phase_map("production_runs", collect("production_run_id"))
+        material_ids: set[str] = set()
+        for index in pending:
+            manifest = rows[index].get("manifest")
+            if isinstance(manifest, dict) and isinstance(manifest.get("study_material_id"), str):
+                material_ids.add(manifest["study_material_id"])
+        materials = self._phase_map("study_materials", material_ids)
+        stamped = [dict(row) for row in rows]
+        for index in pending:
+            row = stamped[index]
+            origin = row.get("origin") if isinstance(row.get("origin"), dict) else {}
+            manifest = row.get("manifest") if isinstance(row.get("manifest"), dict) else {}
+            evidence = row.get("evidence") if isinstance(row.get("evidence"), list) else []
+            evidence_source = ""
+            if evidence and isinstance(evidence[0], dict) and isinstance(evidence[0].get("source_id"), str):
+                evidence_source = evidence[0]["source_id"]
+            row["phase"] = (
+                projects.get(str(row.get("knowledge_project_id") or origin.get("knowledge_project_id") or ""))
+                or lessons.get(str(row.get("lesson_id") or origin.get("lesson_id") or ""))
+                or sources.get(str(row.get("source_id") or origin.get("source_id") or evidence_source))
+                or runs.get(str(row.get("production_run_id") or origin.get("production_run_id") or ""))
+                or materials.get(str(manifest.get("study_material_id") or ""))
+                or "I"
+            )
+        return stamped
+
     def insert_wiki_entries(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not rows:
             return []
+        rows = self._stamp_phase(rows)
         created: list[dict[str, Any]] = []
         for start in range(0, len(rows), NDR_SEGMENT_BATCH_SIZE):
             batch = rows[start : start + NDR_SEGMENT_BATCH_SIZE]
@@ -514,6 +582,7 @@ class WorkerDatabase:
         return rows or []
 
     def create_artifact(self, payload: dict[str, Any]) -> dict[str, Any]:
+        payload = self._stamp_phase([payload])[0]
         rows = self._request("POST", "artifacts", json_body=payload)
         return rows[0]
 
@@ -576,6 +645,7 @@ class WorkerDatabase:
     def insert_flashcards(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not rows:
             return []
+        rows = self._stamp_phase(rows)
 
         created: list[dict[str, Any]] = []
 
@@ -588,6 +658,7 @@ class WorkerDatabase:
     def insert_quizzes(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not rows:
             return []
+        rows = self._stamp_phase(rows)
 
         created: list[dict[str, Any]] = []
 
@@ -713,6 +784,9 @@ class WorkerDatabase:
         return rows[0]
 
     def insert_scenarios(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not rows:
+            return []
+        rows = self._stamp_phase(rows)
         if not rows:
             return []
 

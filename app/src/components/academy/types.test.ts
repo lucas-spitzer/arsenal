@@ -70,6 +70,16 @@ describe('academy rail gating', () => {
     expect(academyPageForRole('quiz', false, true)).toBe('quiz')
   })
 
+  it('hides the leaderboard on Phase II and keeps it on Phase I', () => {
+    expect(academyRailForRole(true, false, 'II').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(false, true, 'II').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(true, false, 'II').map((item) => item.id)).toContain('quiz')
+    expect(academyRailForRole(true, false, 'I').map((item) => item.id)).toContain('leaderboard')
+    expect(academyRailForRole(false, true, 'I').map((item) => item.id)).toContain('leaderboard')
+    expect(academyPageForRole('leaderboard', true, false, 'II')).toBe('calendar')
+    expect(defaultAcademyPage(true, false, 'II')).toBe('calendar')
+  })
+
   it('keeps flashcards admin-only even with student access', () => {
     expect(showsFlashcardDeck(true)).toBe(true)
     expect(showsFlashcardDeck(false)).toBe(false)

@@ -79,6 +79,7 @@ def definition_flashcard_row(project: dict[str, Any], entry: dict[str, Any]) -> 
     label = str(entry.get("preferred_label") or "").strip()
     return {
         "workspace_id": project["workspace_id"],
+        "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
         "source_id": project["source_id"],
         "knowledge_project_id": str(project["id"]),
         "front": label,

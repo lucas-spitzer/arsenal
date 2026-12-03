@@ -4,6 +4,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.dependencies.auth import require_admin, require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase
 from app.dependencies.services import (
     get_knowledge_project_service,
     get_lesson_repository,
@@ -71,8 +73,9 @@ async def list_knowledge_projects(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: User,
     service: Service,
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> list[KnowledgeProjectSummary]:
-    rows = await service.projects.list_for_workspace(workspace.id, user.id)
+    rows = await service.projects.list_for_workspace(workspace.id, user.id, phase=phase)
     return [KnowledgeProjectSummary.model_validate(row) for row in rows]
 
 
@@ -95,6 +98,7 @@ async def create_knowledge_project(
     many_classes: Annotated[str, Form()] = "",
     raw_notes: Annotated[str, Form()] = "",
     file: Annotated[list[UploadFile] | None, File()] = None,
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> KnowledgeProjectDetail:
     source = None
     lesson = None
@@ -114,7 +118,7 @@ async def create_knowledge_project(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Class not found.")
     class_catalog = None
     if span_classes:
-        rows = await lessons.list_with_children(workspace.id)
+        rows = await lessons.list_with_children(workspace.id, phase=phase)
         class_catalog = [{"id": row["id"], "title": row["title"]} for row in rows]
     owner_workspace = await workspaces.get_for_owner(workspace.id, user.id)
     if not owner_workspace:
@@ -150,6 +154,7 @@ async def create_knowledge_project(
             storage=storage,
             many_classes=span_classes,
             class_catalog=class_catalog,
+            phase=phase,
         )
         return await _detail(service, project, storage)
     except HTTPException:

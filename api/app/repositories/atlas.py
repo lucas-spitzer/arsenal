@@ -197,10 +197,10 @@ class AtlasRepository:
             order="created_at.asc,id.asc",
         )
 
-    async def get_competition(self, workspace_id: str) -> dict[str, Any] | None:
+    async def get_competition(self, workspace_id: str, phase: str = "I") -> dict[str, Any] | None:
         return await self.db.select_one(
             "competition_settings",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", "phase": f"eq.{phase}"},
         )
 
     async def upsert_competition(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -214,7 +214,10 @@ class AtlasRepository:
             return rows[0]
         if isinstance(rows, dict):
             return rows
-        existing = await self.get_competition(str(payload["workspace_id"]))
+        existing = await self.get_competition(
+            str(payload["workspace_id"]),
+            str(payload.get("phase") or "I"),
+        )
         if existing:
             return existing
         raise RuntimeError("Could not upsert competition settings.")
@@ -222,7 +225,7 @@ class AtlasRepository:
     async def update_competition(self, workspace_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         rows = await self.db.update(
             "competition_settings",
-            filters={"workspace_id": f"eq.{workspace_id}"},
+            filters={"workspace_id": f"eq.{workspace_id}", "phase": "eq.I"},
             payload=payload,
         )
         return rows[0]
@@ -234,7 +237,7 @@ class AtlasRepository:
     ) -> dict[str, Any] | None:
         rows = await self.db.update(
             "competition_settings",
-            filters={"workspace_id": f"eq.{workspace_id}", "finalized_at": "is.null"},
+            filters={"workspace_id": f"eq.{workspace_id}", "phase": "eq.I", "finalized_at": "is.null"},
             payload=payload,
         )
         return rows[0] if rows else None

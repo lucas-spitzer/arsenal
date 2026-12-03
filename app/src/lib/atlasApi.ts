@@ -1,3 +1,5 @@
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { apiRequest } from './apiClient'
 
 export type ExamType = 'full_practice' | 'subject' | 'practice'
@@ -59,6 +61,7 @@ export interface AtlasMe {
   accuracy: number | null
   questions_answered: number
   correct_answers: number
+  phase_i_rank: number | null
 }
 
 export interface LeaderboardEntry {
@@ -167,6 +170,7 @@ export async function getDashboard(
     subjectKind?: SubjectKind | null
     subjectId?: string | null
     tz?: string | null
+    phase?: Phase
   } = {},
 ): Promise<Dashboard> {
   const params = new URLSearchParams()
@@ -177,7 +181,8 @@ export async function getDashboard(
   }
   if (options.tz) params.set('tz', options.tz)
   const query = params.toString()
-  return apiRequest<Dashboard>(`/workspaces/${workspaceId}/atlas/dashboard${query ? `?${query}` : ''}`)
+  const path = `/workspaces/${workspaceId}/atlas/dashboard${query ? `?${query}` : ''}`
+  return apiRequest<Dashboard>(withPhase(path, options.phase))
 }
 
 export async function getAtlasAccess(workspaceId: string): Promise<AtlasAccess> {
@@ -199,8 +204,9 @@ export async function startExam(
     subject_kind?: SubjectKind | null
     subject_id?: string | null
   },
+  phase?: Phase,
 ): Promise<ExamAttempt> {
-  return apiRequest<ExamAttempt>(`/workspaces/${workspaceId}/atlas/exams`, {
+  return apiRequest<ExamAttempt>(withPhase(`/workspaces/${workspaceId}/atlas/exams`, phase), {
     method: 'POST',
     body: JSON.stringify(body),
   })

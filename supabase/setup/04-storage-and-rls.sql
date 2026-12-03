@@ -118,13 +118,13 @@ revoke all on table public.knowledge_item_plans from anon, authenticated;
 
 -- RAG helpers are service-role only (matches table-level revokes).
 revoke execute on function public.match_ndr_segments(
-  extensions.vector, uuid, double precision, integer, uuid[]
+  extensions.vector, uuid, double precision, integer, uuid[], text
 ) from public, anon, authenticated;
 revoke execute on function public.match_wiki_entries(
-  extensions.vector, uuid, double precision, integer
+  extensions.vector, uuid, double precision, integer, text
 ) from public, anon, authenticated;
 revoke execute on function public.match_lesson_chunks(
-  extensions.vector, uuid, double precision, integer, uuid[]
+  extensions.vector, uuid, double precision, integer, uuid[], text
 ) from public, anon, authenticated;
 
 -- FastAPI uses the service role key for data access in V1.

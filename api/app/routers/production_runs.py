@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_admin, require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase
 from app.dependencies.services import (
     get_artifact_repository,
     get_narration_segment_repository,
@@ -66,8 +68,9 @@ async def list_production_runs(
         ProductionRunRepository,
         Depends(get_production_run_repository),
     ],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> list[ProductionRunResponse]:
-    rows = await production_runs.list_for_workspace(workspace.id, user.id)
+    rows = await production_runs.list_for_workspace(workspace.id, user.id, phase=phase)
     return [ProductionRunResponse.model_validate(row) for row in rows]
 
 
@@ -97,6 +100,7 @@ async def create_production_run(
     ],
     artifacts: Annotated[ArtifactRepository, Depends(get_artifact_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> ProductionRunResponse:
     _validate_target_artifacts(payload.target_artifacts)
 
@@ -122,6 +126,7 @@ async def create_production_run(
             sources=found_sources,
             batches=batches,
             narration_restart_source_ids=payload.narration_restart_source_ids,
+            phase=phase,
             stage_settings=stage_settings,
             narration_segments=narration_segments,
             artifacts=artifacts,

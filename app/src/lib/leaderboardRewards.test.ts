@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupByRewardBand, rewardBandFor } from './leaderboardRewards'
+import { awardsForRank, groupByRewardBand, rewardBandFor } from './leaderboardRewards'
 
 const board = (count: number) => Array.from({ length: count }, (_, index) => ({ rank: index + 1 }))
 
@@ -32,5 +32,24 @@ describe('groupByRewardBand', () => {
 
   it('returns nothing for an empty board', () => {
     expect(groupByRewardBand([])).toEqual([])
+  })
+})
+
+describe('awardsForRank', () => {
+  it('gives rank 1 both shields, champion first', () => {
+    expect(awardsForRank(1)).toEqual(['academic_champion', 'academic_weapon'])
+  })
+
+  it('gives ranks 2 through 10 the weapon shield only', () => {
+    expect(awardsForRank(2)).toEqual(['academic_weapon'])
+    expect(awardsForRank(3)).toEqual(['academic_weapon'])
+    expect(awardsForRank(10)).toEqual(['academic_weapon'])
+  })
+
+  it('gives no shield past 10 or when the student is off the board', () => {
+    expect(awardsForRank(11)).toEqual([])
+    expect(awardsForRank(0)).toEqual([])
+    expect(awardsForRank(null)).toEqual([])
+    expect(awardsForRank(undefined)).toEqual([])
   })
 })

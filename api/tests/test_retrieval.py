@@ -146,6 +146,7 @@ class FakeAssistant:
         request: AssistantChatRequest,
         workspace_id: str,
         elo_check: object | None = None,
+        phase: str | None = None,
     ) -> AssistantChatResponse:
         self.requests.append(request)
         return AssistantChatResponse(answer="Answer [1]", grounded=True, citations=[])

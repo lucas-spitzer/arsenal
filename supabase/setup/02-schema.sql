@@ -92,6 +92,7 @@ execute function public.set_updated_at();
 create table public.sources (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   owner_id uuid not null references auth.users (id) on delete cascade,
   filename text not null,
   slug text not null,
@@ -109,6 +110,8 @@ create table public.sources (
     check (status in ('stored', 'processing', 'ready', 'failed', 'awaiting_file')),
   constraint sources_source_kind_check
     check (source_kind in ('document', 'structured_data')),
+  constraint sources_phase_check
+    check (phase in ('I', 'II')),
   constraint sources_workspace_file_hash_key
     unique (workspace_id, file_hash),
   constraint sources_workspace_slug_key
@@ -130,6 +133,7 @@ execute function public.set_updated_at();
 create table public.production_runs (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   owner_id uuid not null references auth.users (id) on delete cascade,
   -- Display name for runs without sources (Study Material uses its title).
   label text,
@@ -143,7 +147,9 @@ create table public.production_runs (
   updated_at timestamptz not null default now(),
   completed_at timestamptz,
   constraint production_runs_status_check
-    check (status in ('queued', 'running', 'completed', 'failed', 'cancelled'))
+    check (status in ('queued', 'running', 'completed', 'failed', 'cancelled')),
+  constraint production_runs_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index production_runs_workspace_id_idx on public.production_runs (workspace_id);
@@ -250,6 +256,7 @@ create index document_chapters_workspace_id_idx on public.document_chapters (wor
 create table public.wiki_entries (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   preferred_label text not null,
   canonical_slug text not null,
   definition text not null,
@@ -279,7 +286,9 @@ create table public.wiki_entries (
   constraint wiki_entries_items_check
     check (jsonb_typeof(items) = 'array'),
   constraint wiki_entries_workspace_slug_key
-    unique (workspace_id, canonical_slug)
+    unique (workspace_id, canonical_slug),
+  constraint wiki_entries_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index wiki_entries_workspace_id_idx on public.wiki_entries (workspace_id);
@@ -319,6 +328,7 @@ create index wiki_disputes_wiki_entry_id_idx on public.wiki_disputes (wiki_entry
 create table public.wiki_ingest_batches (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   title text not null,
@@ -350,7 +360,9 @@ create table public.wiki_ingest_batches (
         'discarded',
         'failed'
       )
-    )
+    ),
+  constraint wiki_ingest_batches_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index wiki_ingest_batches_workspace_id_idx
@@ -374,6 +386,7 @@ execute function public.set_updated_at();
 create table public.artifacts (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   artifact_type text not null,
@@ -393,7 +406,9 @@ create table public.artifacts (
         'study_material',
         'audiobook'
       )
-    )
+    ),
+  constraint artifacts_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index artifacts_workspace_id_idx on public.artifacts (workspace_id);
@@ -407,6 +422,7 @@ create index artifacts_production_run_id_idx on public.artifacts (production_run
 create table public.study_materials (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   owner_id uuid not null references auth.users (id) on delete cascade,
   title text not null,
   slug text not null,
@@ -428,7 +444,9 @@ create table public.study_materials (
   constraint study_materials_status_check
     check (status in ('configuring', 'generating', 'draft', 'finalizing', 'finalized', 'failed')),
   constraint study_materials_workspace_slug_key
-    unique (workspace_id, slug)
+    unique (workspace_id, slug),
+  constraint study_materials_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index study_materials_workspace_id_idx on public.study_materials (workspace_id);
@@ -542,6 +560,7 @@ execute function public.set_updated_at();
 create table public.assessment_sets (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   stage_run_id uuid references public.stage_runs (id) on delete set null,
@@ -550,7 +569,9 @@ create table public.assessment_sets (
   assessment_types text[] not null default '{}',
   items jsonb not null default '[]',
   origin jsonb not null default '{}',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint assessment_sets_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index assessment_sets_workspace_id_idx on public.assessment_sets (workspace_id);
@@ -560,6 +581,7 @@ create index assessment_sets_production_run_id_idx on public.assessment_sets (pr
 create table public.flashcards (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   stage_run_id uuid references public.stage_runs (id) on delete set null,
@@ -574,7 +596,9 @@ create table public.flashcards (
   origin jsonb not null default '{}',
   created_at timestamptz not null default now(),
   constraint flashcards_difficulty_check
-    check (difficulty in ('easy', 'medium', 'hard'))
+    check (difficulty in ('easy', 'medium', 'hard')),
+  constraint flashcards_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index flashcards_workspace_id_idx on public.flashcards (workspace_id);
@@ -584,6 +608,7 @@ create index flashcards_assessment_set_id_idx on public.flashcards (assessment_s
 create table public.quizzes (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   stage_run_id uuid references public.stage_runs (id) on delete set null,
@@ -622,7 +647,9 @@ create table public.quizzes (
       )
     ),
   constraint quizzes_difficulty_check
-    check (difficulty in ('easy', 'medium', 'hard'))
+    check (difficulty in ('easy', 'medium', 'hard')),
+  constraint quizzes_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index quizzes_workspace_id_idx on public.quizzes (workspace_id);
@@ -632,6 +659,7 @@ create index quizzes_assessment_set_id_idx on public.quizzes (assessment_set_id)
 create table public.scenarios (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   source_id uuid references public.sources (id) on delete set null,
   production_run_id uuid references public.production_runs (id) on delete set null,
   stage_run_id uuid references public.stage_runs (id) on delete set null,
@@ -651,7 +679,9 @@ create table public.scenarios (
   constraint scenarios_bloom_level_check
     check (bloom_level is null or bloom_level in ('remember', 'understand', 'apply', 'analyze')),
   constraint scenarios_difficulty_check
-    check (difficulty in ('easy', 'medium', 'hard'))
+    check (difficulty in ('easy', 'medium', 'hard')),
+  constraint scenarios_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index scenarios_workspace_id_idx on public.scenarios (workspace_id);
@@ -665,6 +695,7 @@ create index scenarios_assessment_set_id_idx on public.scenarios (assessment_set
 create table public.knowledge_projects (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   owner_id uuid not null references auth.users (id) on delete cascade,
   source_id uuid references public.sources (id) on delete restrict,
   title text not null,
@@ -685,7 +716,9 @@ create table public.knowledge_projects (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint knowledge_projects_status_check
-    check (status in ('structuring', 'composing', 'drafting', 'ready', 'failed'))
+    check (status in ('structuring', 'composing', 'drafting', 'ready', 'failed')),
+  constraint knowledge_projects_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index knowledge_projects_workspace_id_idx on public.knowledge_projects (workspace_id);
@@ -754,6 +787,7 @@ create index scenarios_knowledge_project_id_idx on public.scenarios (knowledge_p
 create table public.discussion_threads (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   user_id uuid not null references auth.users (id) on delete cascade,
   title text not null,
   submode text not null default 'tbs',
@@ -761,7 +795,9 @@ create table public.discussion_threads (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint discussion_threads_submode_check
-    check (submode in ('socratic', 'euclidean', 'tbs'))
+    check (submode in ('socratic', 'euclidean', 'tbs')),
+  constraint discussion_threads_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index discussion_threads_workspace_id_idx
@@ -922,10 +958,13 @@ create table public.score_events (
   answer_id uuid not null references public.exam_answers (id) on delete cascade,
   event_type text not null,
   points integer not null,
+  phase text not null default 'I',
   created_at timestamptz not null default now(),
   constraint score_events_type_check
     check (event_type in ('first_correct', 'repeat_correct', 'mastery_bonus')),
   constraint score_events_points_check check (points > 0),
+  constraint score_events_phase_check
+    check (phase in ('I', 'II')),
   unique (user_id, attempt_id, answer_id, event_type)
 );
 
@@ -936,7 +975,8 @@ create index score_events_workspace_created_idx
 on public.score_events (workspace_id, created_at desc);
 
 create table public.competition_settings (
-  workspace_id uuid primary key references public.workspaces (id) on delete cascade,
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   starts_at timestamptz not null default now(),
   ends_at timestamptz not null default '2026-12-01 03:00:00+00',
   platoon_goal integer,
@@ -947,7 +987,10 @@ create table public.competition_settings (
   constraint competition_settings_goal_check
     check (platoon_goal is null or platoon_goal > 0),
   constraint competition_settings_window_check
-    check (ends_at > starts_at)
+    check (ends_at > starts_at),
+  constraint competition_settings_phase_check
+    check (phase in ('I', 'II')),
+  primary key (workspace_id, phase)
 );
 
 -- ---------------------------------------------------------------------------
@@ -1002,13 +1045,16 @@ on public.calendar_task_completions (workspace_id, user_id);
 create table public.lessons (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  phase text not null default 'I',
   title text not null,
   sort_order integer not null default 0,
   notes text,
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint lessons_workspace_title_key unique (workspace_id, title)
+  constraint lessons_workspace_title_key unique (workspace_id, title),
+  constraint lessons_phase_check
+    check (phase in ('I', 'II'))
 );
 
 create index lessons_workspace_order_idx
@@ -1126,7 +1172,8 @@ create or replace function public.match_ndr_segments(
   p_workspace_id uuid,
   match_threshold double precision default 0.3,
   match_count integer default 8,
-  p_source_ids uuid[] default null
+  p_source_ids uuid[] default null,
+  p_phase text default null
 )
 returns table (
   id uuid,
@@ -1164,6 +1211,13 @@ as $$
   where s.workspace_id = p_workspace_id
     and s.embedding is not null
     and (p_source_ids is null or s.source_id = any (p_source_ids))
+    and (
+      p_phase is null
+      or exists (
+        select 1 from public.sources src
+        where src.id = s.source_id and src.phase = p_phase
+      )
+    )
     and 1 - (s.embedding <=> query_embedding) >= match_threshold
   order by s.embedding <=> query_embedding
   limit match_count;
@@ -1173,7 +1227,8 @@ create or replace function public.match_wiki_entries(
   query_embedding extensions.vector(1536),
   p_workspace_id uuid,
   match_threshold double precision default 0.3,
-  match_count integer default 6
+  match_count integer default 6,
+  p_phase text default null
 )
 returns table (
   id uuid,
@@ -1199,6 +1254,7 @@ as $$
     and w.embedding is not null
     and w.status = 'canonical'
     and w.entry_kind <> 'elo'
+    and (p_phase is null or w.phase = p_phase)
     and 1 - (w.embedding <=> query_embedding) >= match_threshold
   order by w.embedding <=> query_embedding
   limit match_count;
@@ -1209,7 +1265,8 @@ create or replace function public.match_lesson_chunks(
   p_workspace_id uuid,
   match_threshold double precision default 0.3,
   match_count integer default 6,
-  p_lesson_ids uuid[] default null
+  p_lesson_ids uuid[] default null,
+  p_phase text default null
 )
 returns table (
   id uuid,
@@ -1248,6 +1305,7 @@ as $$
   where ch.workspace_id = p_workspace_id
     and ch.embedding is not null
     and (p_lesson_ids is null or ch.lesson_id = any (p_lesson_ids))
+    and (p_phase is null or l.phase = p_phase)
     and 1 - (ch.embedding <=> query_embedding) >= match_threshold
   order by ch.embedding <=> query_embedding
   limit match_count;

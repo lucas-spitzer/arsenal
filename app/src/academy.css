@@ -5351,6 +5351,7 @@ article.anl__row {
   align-items: center;
   gap: 12px;
   max-width: 100%;
+  min-width: 0;
   padding: 8px 14px 8px 10px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-panel, #f7f7f5);
@@ -5365,6 +5366,27 @@ article.anl__row {
 .id-plate__btn:focus-visible {
   outline: 3px solid var(--color-gold);
   outline-offset: 3px;
+}
+
+.id-plate__awards {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.id-plate__award {
+  display: block;
+  width: auto;
+  background-color: rgba(132, 117, 78, 0.12);
+  -webkit-mask-image: url("./assets/awards/academic-shield-mask.png");
+  mask-image: url("./assets/awards/academic-shield-mask.png");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
 }
 
 .id-plate__rank {
@@ -5423,8 +5445,10 @@ article.anl__row {
 
 .id-plate__who {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   min-width: 0;
+  overflow: hidden;
 }
 
 .id-plate__who strong {
@@ -5519,10 +5543,18 @@ article.anl__row {
   color: var(--color-navy);
 }
 
-.id-plate__note {
+.id-plate__marks {
   margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
   font-size: 13px;
-  color: var(--color-gray);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-navy);
+}
+
+.id-plate__marks li + li {
+  margin-top: 4px;
 }
 
 .id-plate__signout {

@@ -106,6 +106,7 @@ async def upload_library_artifact(
             workspace_id=workspace_id,
             workspace_slug=workspace_slug.strip(),
             source_id=source_id,
+            source_phase=str(source.get("phase") or "I"),
             source_slug=source_slug,
             title=cleaned_title,
             filename=filename,
@@ -126,6 +127,7 @@ async def upload_library_artifact(
         counts = await _import_knowledge(
             workspace_id=workspace_id,
             source_id=source_id,
+            source_phase=str(source.get("phase") or "I"),
             title=cleaned_title,
             filename=filename,
             content=content,
@@ -148,6 +150,7 @@ async def _store_audiobook(
     workspace_id: str,
     workspace_slug: str,
     source_id: str,
+    source_phase: str,
     source_slug: str,
     title: str,
     filename: str,
@@ -208,6 +211,7 @@ async def _store_audiobook(
         "file_size_bytes": len(content),
         "manifest": manifest,
         "origin": {"source": "library_upload"},
+        "phase": source_phase if source_phase in ("I", "II") else "I",
     }
     try:
         return await artifacts.create(payload)
@@ -224,6 +228,7 @@ async def _import_knowledge(
     *,
     workspace_id: str,
     source_id: str,
+    source_phase: str,
     title: str,
     filename: str,
     content: bytes,
@@ -257,12 +262,17 @@ async def _import_knowledge(
         notes=notes,
         existing=existing,
         wiki_entries=wiki_entries,
+        phase=source_phase if source_phase in ("I", "II") else "I",
     )
     question_count = 0
     if notes.questions:
         try:
             rows = _imported_question_rows(
-                {"workspace_id": workspace_id, "source_id": source_id},
+                {
+                    "workspace_id": workspace_id,
+                    "source_id": source_id,
+                    "phase": source_phase if source_phase in ("I", "II") else "I",
+                },
                 notes.questions,
                 citation_catalog(saved, existing),
             )
@@ -283,6 +293,7 @@ async def _save_wiki_entries(
     notes: StructuredNotes,
     existing: list[dict[str, Any]],
     wiki_entries: WikiEntryRepository,
+    phase: str = "I",
 ) -> list[dict[str, Any]]:
     if not notes.entries:
         return []
@@ -299,6 +310,8 @@ async def _save_wiki_entries(
     )
     saved: list[dict[str, Any]] = []
     if inserts:
+        for row in inserts:
+            row["phase"] = phase if phase in ("I", "II") else "I"
         saved.extend(await wiki_entries.insert_many(inserts))
     for row in updates:
         entry_id = str(row.pop("id"))

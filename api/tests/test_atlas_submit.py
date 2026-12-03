@@ -323,6 +323,11 @@ DURING_LATER = "2026-11-30T18:00:00+00:00"
 AFTER_POINTS = "2026-12-02T12:00:00+00:00"
 
 
+class _BoardQuizzes:
+    async def list_quizzes(self, workspace_id: str, **kwargs: Any) -> list[dict[str, Any]]:
+        return []
+
+
 class _BoardAtlas:
     def __init__(self) -> None:
         self.competition: dict[str, Any] = {
@@ -389,7 +394,7 @@ def test_points_after_the_end_stay_on_the_profile_and_off_the_frozen_board() -> 
     atlas = _BoardAtlas()
     service = AtlasService(
         atlas=atlas,  # type: ignore[arg-type]
-        assessments=None,  # type: ignore[arg-type]
+        assessments=_BoardQuizzes(),  # type: ignore[arg-type]
         sources=None,  # type: ignore[arg-type]
         lessons=None,  # type: ignore[arg-type]
         db=None,  # type: ignore[arg-type]
@@ -418,3 +423,4 @@ def test_points_after_the_end_stay_on_the_profile_and_off_the_frozen_board() -> 
     assert profile.lifetime_ap == 65
     assert profile.concepts_mastered == 2
     assert profile.accuracy == 50
+    assert profile.phase_i_rank == by_id["student-1"].rank

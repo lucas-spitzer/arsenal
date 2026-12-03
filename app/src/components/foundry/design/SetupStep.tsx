@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePhase } from '../../../features/phase/phaseContext'
 import { useWorkspace } from '../../../features/workspace/workspaceContext'
 import {
   catalogAssetUrl,
@@ -20,6 +21,7 @@ const SWATCH_KEYS = ['heading', 'accent_dark', 'secondary', 'ink'] as const
 
 export function SetupStep({ catalog, onCancel, onCreated }: SetupStepProps) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const [title, setTitle] = useState('')
   const [themeId, setThemeId] = useState<string | null>(null)
   const [templateId, setTemplateId] = useState<string | null>(null)
@@ -58,7 +60,7 @@ export function SetupStep({ catalog, onCancel, onCreated }: SetupStepProps) {
         theme_id: theme.id,
         template_id: template.id,
         options,
-      })
+      }, phase)
       onCreated(material)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create the study material.')

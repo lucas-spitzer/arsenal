@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { signOut } from '../../features/auth/authService'
 import { useAuth } from '../../features/auth/authContext'
 import { useAtlas } from '../../features/atlas/atlasContext'
+import { AWARD_LABELS, awardsForRank } from '../../lib/leaderboardRewards'
+import { AwardMarks } from './AwardMarks'
 import { RankMark } from './RankMark'
 
 export function StudentIdentity() {
@@ -14,6 +16,7 @@ export function StudentIdentity() {
   const name = approvedUser?.name ?? approvedUser?.email ?? user?.email ?? 'Student'
   const rank = approvedUser?.rank ?? null
   const ap = me?.lifetime_ap ?? 0
+  const awards = awardsForRank(me?.phase_i_rank)
 
   useEffect(() => {
     if (!open) return
@@ -40,6 +43,7 @@ export function StudentIdentity() {
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
       >
+        <AwardMarks awards={awards} size={36} />
         <RankMark rank={rank} />
         <span className="id-plate__who">
           <strong>{name}</strong>
@@ -52,6 +56,7 @@ export function StudentIdentity() {
       {open ? (
         <div className="id-plate__sheet" id={panelId} role="dialog" aria-label="Account">
           <div className="id-plate__sheet-head">
+            <AwardMarks awards={awards} size={40} />
             <RankMark rank={rank} size={40} />
             <div>
               <strong>{name}</strong>
@@ -68,7 +73,13 @@ export function StudentIdentity() {
               <dd>{me?.concepts_mastered ?? 0}</dd>
             </div>
           </dl>
-          <p className="id-plate__note">Earned marks will appear here later.</p>
+          {awards.length > 0 ? (
+            <ul className="id-plate__marks">
+              {awards.map((award) => (
+                <li key={award}>{AWARD_LABELS[award]}</li>
+              ))}
+            </ul>
+          ) : null}
           <button type="button" className="id-plate__signout" onClick={() => void signOut()}>
             Sign out
           </button>

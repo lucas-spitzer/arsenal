@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.artifact_paths import next_available_slug, original_path, slug_from_filename
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_admin
+from app.dependencies.phase import read_phase
+from app.phase import Phase, with_phase
 from app.dependencies.services import (
     get_document_chapter_repository,
     get_narration_segment_repository,
@@ -49,8 +51,9 @@ router = APIRouter(prefix="/workspaces/{workspace_id}/sources", tags=["sources"]
 async def list_sources(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     sources: Annotated[SourceRepository, Depends(get_source_repository)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> list[SourceResponse]:
-    rows = await sources.list_for_workspace(workspace.id, workspace.owner_id)
+    rows = await sources.list_for_workspace(workspace.id, workspace.owner_id, phase=phase)
     return [SourceResponse.model_validate(row) for row in rows]
 
 
@@ -62,6 +65,7 @@ async def upload_source(
     sources: Annotated[SourceRepository, Depends(get_source_repository)],
     production_runs: Annotated[ProductionRunRepository, Depends(get_production_run_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
     file: UploadFile = File(...),
 ) -> SourceResponse:
     content = await file.read()
@@ -89,6 +93,7 @@ async def upload_source(
         content=content,
         source_kind="document",
         source_status="stored",
+        phase=phase,
     )
     source_id = str(row["id"])
 
@@ -101,6 +106,7 @@ async def upload_source(
                 target_artifacts=[],
                 settings=settings,
                 production_runs=production_runs,
+                phase=phase,
             )
         except ProductionRunEnqueueError as exc:
             raise HTTPException(
@@ -122,6 +128,7 @@ async def upload_structured_data_source(
     settings: Annotated[Settings, Depends(get_settings)],
     sources: Annotated[SourceRepository, Depends(get_source_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
     file: UploadFile = File(...),
 ) -> SourceResponse:
     """Store a JSON notes file as-is. No ingest run and no other stages."""
@@ -149,6 +156,7 @@ async def upload_structured_data_source(
         content=content,
         source_kind="structured_data",
         source_status="ready",
+        phase=phase,
     )
     return SourceResponse.model_validate(row)
 
@@ -163,6 +171,7 @@ async def create_reference_source(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: Annotated[CurrentUser, Depends(require_admin)],
     sources: Annotated[SourceRepository, Depends(get_source_repository)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> SourceResponse:
     """Insert a source that can be referenced before its file is uploaded."""
     source_id = str(uuid.uuid4())
@@ -185,7 +194,7 @@ async def create_reference_source(
         ) from exc
 
     try:
-        row = await sources.create(row_payload)
+        row = await sources.create(with_phase(row_payload, phase))
     except SupabaseRestError as exc:
         if is_duplicate_key_error(exc):
             raise HTTPException(
@@ -209,6 +218,7 @@ async def _store_source(
     content: bytes,
     source_kind: str,
     source_status: str,
+    phase: str | None = None,
 ) -> dict:
     """Upload the original file and insert its ``sources`` row."""
     file_hash = hashlib.sha256(content).hexdigest()
@@ -226,19 +236,22 @@ async def _store_source(
 
     try:
         return await sources.create(
-            {
-                "id": str(uuid.uuid4()),
-                "workspace_id": workspace.id,
-                "owner_id": user.id,
-                "filename": filename,
-                "slug": slug,
-                "mime_type": mime_type,
-                "storage_path": storage_path,
-                "file_hash": file_hash,
-                "file_size_bytes": len(content),
-                "status": source_status,
-                "source_kind": source_kind,
-            },
+            with_phase(
+                {
+                    "id": str(uuid.uuid4()),
+                    "workspace_id": workspace.id,
+                    "owner_id": user.id,
+                    "filename": filename,
+                    "slug": slug,
+                    "mime_type": mime_type,
+                    "storage_path": storage_path,
+                    "file_hash": file_hash,
+                    "file_size_bytes": len(content),
+                    "status": source_status,
+                    "source_kind": source_kind,
+                },
+                phase,
+            ),
         )
     except SupabaseRestError as exc:
         try:

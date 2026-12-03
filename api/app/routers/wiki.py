@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 
 from app.access import is_admin
 from app.dependencies.auth import require_admin, require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase
 from app.dependencies.services import (
     get_source_repository,
     get_wiki_authoring_service,
@@ -71,6 +73,7 @@ async def create_wiki_entry(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     _: Annotated[CurrentUser, Depends(require_approved_user)],
     authoring: Annotated[WikiAuthoringService, Depends(get_wiki_authoring_service)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> WikiEntryResponse:
     try:
         row = await authoring.create_entry(
@@ -85,6 +88,7 @@ async def create_wiki_entry(
             category=payload.category,
             items=[item.model_dump() for item in payload.items],
             origin=payload.origin,
+            phase=phase,
         )
     except WikiAuthoringError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -224,6 +228,7 @@ async def create_ingest_batch(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     sources: Annotated[SourceRepository, Depends(get_source_repository)],
     authoring: Annotated[WikiAuthoringService, Depends(get_wiki_authoring_service)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> WikiIngestBatchResponse:
     found = await sources.get_many_for_workspace(
         [payload.source_id],
@@ -238,7 +243,7 @@ async def create_ingest_batch(
         )
 
     try:
-        row = await authoring.create_batch(payload, workspace.id, owner_id=user.id)
+        row = await authoring.create_batch(payload, workspace.id, owner_id=user.id, phase=phase)
     except WikiAuthoringError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -260,6 +265,7 @@ async def create_ingest_batch_from_files(
     files: Annotated[list[UploadFile], File()],
     chapter_hint: Annotated[str | None, Form()] = None,
     title: Annotated[str | None, Form()] = None,
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> WikiIngestBatchResponse:
     found = await sources.get_many_for_workspace(
         [source_id],
@@ -302,6 +308,7 @@ async def create_ingest_batch_from_files(
             chapter_hint=(chapter_hint.strip() if chapter_hint else None),
             title=(title.strip() if title else None),
             files=uploads,
+            phase=phase,
         )
     except WikiAuthoringError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

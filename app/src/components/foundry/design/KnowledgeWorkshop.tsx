@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePhase } from '../../../features/phase/phaseContext'
 import { useWorkspace } from '../../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../../features/workspace/workspaceDataContext'
 import { sourceTitle } from '../../../lib/foundryMappers'
@@ -107,13 +108,14 @@ function KnowledgeList({
   onShowStudy: () => void
 }) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const [projects, setProjects] = useState<KnowledgeProjectSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!activeWorkspace) return
     let cancelled = false
-    listKnowledgeProjects(activeWorkspace.id)
+    listKnowledgeProjects(activeWorkspace.id, phase)
       .then((rows) => {
         if (!cancelled) setProjects(rows)
       })
@@ -123,7 +125,7 @@ function KnowledgeList({
     return () => {
       cancelled = true
     }
-  }, [activeWorkspace])
+  }, [activeWorkspace, phase])
 
   return (
     <>
@@ -169,6 +171,7 @@ function KnowledgeList({
 
 function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreated: (id: string) => void }) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { sources } = useWorkspaceData()
   const { lessons, isLoading: lessonsLoading } = useLessons(activeWorkspace?.id ?? null)
   const readySources = sources.filter((source) => source.status === 'ready')
@@ -242,7 +245,7 @@ function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreat
         title: projectTitle(files, homeName),
         home: nextHome,
         files,
-      })
+      }, phase)
       onCreated(project.id)
     } catch (caught) {
       setError(errorMessage(caught, 'Could not import this file.'))

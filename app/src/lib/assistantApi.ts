@@ -1,3 +1,5 @@
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { apiRequest, apiRequestVoid } from './apiClient'
 
 export type AssistantMode = 'discussion' | 'scenario'
@@ -101,16 +103,17 @@ export function threadTitle(value: string): string {
   return title.replace(/[.,;:!?]+$/, '') || title
 }
 
-export async function listThreads(workspaceId: string): Promise<DiscussionThread[]> {
-  return apiRequest<DiscussionThread[]>(`/workspaces/${workspaceId}/assistant/threads`)
+export async function listThreads(workspaceId: string, phase?: Phase): Promise<DiscussionThread[]> {
+  return apiRequest<DiscussionThread[]>(withPhase(`/workspaces/${workspaceId}/assistant/threads`, phase))
 }
 
 export async function createThread(
   workspaceId: string,
   request: CreateThreadRequest,
+  phase?: Phase,
 ): Promise<DiscussionThreadDetail> {
   return apiRequest<DiscussionThreadDetail>(
-    `/workspaces/${workspaceId}/assistant/threads`,
+    withPhase(`/workspaces/${workspaceId}/assistant/threads`, phase),
     { method: 'POST', body: JSON.stringify(request) },
   )
 }

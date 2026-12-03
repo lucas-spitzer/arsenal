@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.access import is_admin
 from app.dependencies.auth import require_approved_user
+from app.dependencies.phase import read_phase
+from app.phase import Phase, with_phase
 from app.dependencies.services import (
     get_assistant_service,
     get_discussion_repository,
@@ -41,8 +43,9 @@ async def assistant_chat(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     _: Annotated[CurrentUser, Depends(require_approved_user)],
     assistant: Annotated[AssistantService, Depends(get_assistant_service)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> AssistantChatResponse:
-    return await assistant.chat(request, workspace.id)
+    return await assistant.chat(request, workspace.id, phase=phase)
 
 
 # --- Persisted discussion threads ------------------------------------------
@@ -80,8 +83,9 @@ async def list_discussion_threads(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     threads: Annotated[DiscussionRepository, Depends(get_discussion_repository)],
+    phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> list[DiscussionThreadResponse]:
-    rows = await threads.list_threads(workspace.id, user.id)
+    rows = await threads.list_threads(workspace.id, user.id, phase=phase)
     return [_thread_model(row) for row in rows]
 
 
@@ -97,6 +101,7 @@ async def create_discussion_thread(
     threads: Annotated[DiscussionRepository, Depends(get_discussion_repository)],
     wiki_entries: Annotated[WikiEntryRepository, Depends(get_wiki_entry_repository)],
     assistant: Annotated[AssistantService, Depends(get_assistant_service)],
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> DiscussionThreadDetailResponse:
     title = short_thread_title(request.title)
     if not title:
@@ -120,15 +125,18 @@ async def create_discussion_thread(
 
     submode: DiscussionSubmode = request.submode if is_admin(user) else "tbs"
     row = await threads.create_thread(
-        {
-            "workspace_id": workspace.id,
-            "user_id": user.id,
-            "title": title,
-            "submode": submode,
-            "source_id": request.source_id,
-            "wiki_entry_id": wiki_entry_id,
-            **({"lesson_id": request.lesson_id} if request.lesson_id else {}),
-        }
+        with_phase(
+            {
+                "workspace_id": workspace.id,
+                "user_id": user.id,
+                "title": title,
+                "submode": submode,
+                "source_id": request.source_id,
+                "wiki_entry_id": wiki_entry_id,
+                **({"lesson_id": request.lesson_id} if request.lesson_id else {}),
+            },
+            phase,
+        )
     )
 
     messages: list[DiscussionMessageResponse] = []
@@ -153,6 +161,7 @@ async def create_discussion_thread(
                 messages=[AssistantMessage(role="user", content=opener)],
             ),
             workspace.id,
+            phase=phase,
         )
         answered = await threads.append_message(
             {
@@ -288,7 +297,12 @@ async def send_discussion_message(
     if wiki_entry_id:
         entry = await wiki_entries.get_for_workspace(str(wiki_entry_id), workspace.id)
         elo_check = elo_check_for_entry(entry)
-    response = await assistant.chat(chat_request, workspace.id, elo_check)
+    response = await assistant.chat(
+        chat_request,
+        workspace.id,
+        elo_check,
+        phase=thread.get("phase") if isinstance(thread.get("phase"), str) else None,
+    )
 
     assistant_row = await threads.append_message(
         {

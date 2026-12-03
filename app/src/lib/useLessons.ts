@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { usePhase } from '../features/phase/phaseContext'
 import { listLessons, type Lesson } from './lessonsApi'
 
 type LessonsResult = { key: string; lessons: Lesson[]; error: string | null }
@@ -7,14 +8,15 @@ const NO_LESSONS: Lesson[] = []
 
 /** Academy ELO classes for a workspace. `reload` refetches after an edit. */
 export function useLessons(workspaceId: string | null) {
+  const { phase } = usePhase()
   const [reloadToken, setReloadToken] = useState(0)
   const [result, setResult] = useState<LessonsResult | null>(null)
-  const requestKey = workspaceId ? `${workspaceId}:${reloadToken}` : null
+  const requestKey = workspaceId ? `${workspaceId}:${phase}:${reloadToken}` : null
 
   useEffect(() => {
     if (!workspaceId || !requestKey) return
     let cancelled = false
-    listLessons(workspaceId)
+    listLessons(workspaceId, phase)
       .then((lessons) => {
         if (!cancelled) setResult({ key: requestKey, lessons, error: null })
       })
@@ -26,7 +28,7 @@ export function useLessons(workspaceId: string | null) {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, requestKey])
+  }, [phase, workspaceId, requestKey])
 
   const reload = useCallback(() => setReloadToken((token) => token + 1), [])
 

@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.phase import normalize_phase
 from app.repositories.retrieval import RetrievalRepository
 from app.services.embeddings import EmbeddingClient, get_embedding_client
 from app.services.lesson_text import locator_label
@@ -83,6 +84,7 @@ class RetrievalService:
         *,
         source_ids: list[str] | None = None,
         lesson_ids: list[str] | None = None,
+        phase: str | None = None,
     ) -> list[RetrievedChunk]:
         query = query.strip()
         if not query:
@@ -91,6 +93,7 @@ class RetrievalService:
         # embed() returns one vector per input; we send exactly one.
         vectors = await asyncio.to_thread(self.embedding_client.embed, [query])
         embedding = vectors[0]
+        chosen = normalize_phase(phase)
 
         segment_rows = await self.repository.match_segments(
             embedding=embedding,
@@ -98,12 +101,14 @@ class RetrievalService:
             threshold=self.threshold,
             count=self.segment_count,
             source_ids=source_ids,
+            phase=chosen,
         )
         wiki_rows = await self.repository.match_wiki_entries(
             embedding=embedding,
             workspace_id=workspace_id,
             threshold=self.threshold,
             count=self.wiki_count,
+            phase=chosen,
         )
         # Lesson material is searched even when source_ids narrows the books.
         lesson_rows = await self.repository.match_lesson_chunks(
@@ -112,6 +117,7 @@ class RetrievalService:
             threshold=self.threshold,
             count=max(self.lesson_count, FOCUSED_LESSON_COUNT) if lesson_ids else self.lesson_count,
             lesson_ids=lesson_ids or None,
+            phase=chosen,
         )
 
         chunks = [

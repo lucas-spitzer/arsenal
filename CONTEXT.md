@@ -40,6 +40,10 @@ _Avoid_: LMS, classroom, portal
 The platoon's shared catalog of books, wiki entries, artifacts, and assessments.
 _Avoid_: workspace, course, private notebook
 
+**Phase**:
+One part of training in the same workspace. Phase I is the material already produced. Phase II is the current part. The schedule and the profile Atlas Point total stay shared across phases. A phase leaderboard starts when that phase's board is opened.
+_Avoid_: course, semester, workspace
+
 **Discussion**:
 A private tutor conversation started by one student.
 _Avoid_: class chat, shared thread

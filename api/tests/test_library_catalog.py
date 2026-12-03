@@ -88,7 +88,9 @@ def test_library_catalog_loads_every_list_once() -> None:
     calls: list[str] = []
 
     class Sources:
-        async def list_for_workspace(self, workspace_id: str, owner_id: str) -> list[dict[str, Any]]:
+        async def list_for_workspace(
+            self, workspace_id: str, owner_id: str, *, phase: str | None = None
+        ) -> list[dict[str, Any]]:
             calls.append(f"sources:{workspace_id}:{owner_id}")
             return [
                 {
@@ -212,7 +214,7 @@ def test_library_catalog_loads_every_list_once() -> None:
             return []
 
     class Projects:
-        async def list_titles(self, workspace_id: str) -> list[dict[str, Any]]:
+        async def list_titles(self, workspace_id: str, *, phase: str | None = None) -> list[dict[str, Any]]:
             calls.append(f"titles:{workspace_id}")
             return [{"id": "proj-1", "source_id": "source-1", "title": "Offense"}]
 
@@ -258,7 +260,9 @@ def test_library_catalog_reads_quizzes_past_the_first_page() -> None:
         def __init__(self) -> None:
             self.offsets: list[int] = []
 
-        async def list_quizzes(self, workspace_id: str, *, limit: int, offset: int) -> list[dict[str, Any]]:
+        async def list_quizzes(
+            self, workspace_id: str, *, phase: str | None = None, limit: int, offset: int
+        ) -> list[dict[str, Any]]:
             assert workspace_id == "ws-1"
             assert limit == 200
             self.offsets.append(offset)

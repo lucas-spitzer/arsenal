@@ -1,3 +1,5 @@
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { apiRequest, apiRequestText, apiRequestVoid, apiUrl } from './apiClient'
 import { uploadMultipart } from './workspaceApi'
 
@@ -205,15 +207,16 @@ export async function getStudyCatalog(): Promise<StudyCatalog> {
   return apiRequest<StudyCatalog>('/study-material/catalog')
 }
 
-export async function listStudyMaterials(workspaceId: string): Promise<StudyMaterial[]> {
-  return apiRequest<StudyMaterial[]>(`/workspaces/${workspaceId}/study-materials`)
+export async function listStudyMaterials(workspaceId: string, phase?: Phase): Promise<StudyMaterial[]> {
+  return apiRequest<StudyMaterial[]>(withPhase(`/workspaces/${workspaceId}/study-materials`, phase))
 }
 
 export async function createStudyMaterial(
   workspaceId: string,
   payload: { title: string; theme_id: string; template_id: string; options: StudyMaterialOptions },
+  phase?: Phase,
 ): Promise<StudyMaterial> {
-  return apiRequest<StudyMaterial>(`/workspaces/${workspaceId}/study-materials`, {
+  return apiRequest<StudyMaterial>(withPhase(`/workspaces/${workspaceId}/study-materials`, phase), {
     method: 'POST',
     body: JSON.stringify(payload),
   })

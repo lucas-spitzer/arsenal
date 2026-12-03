@@ -10,6 +10,7 @@ import zlib
 from typing import Any
 
 from app.artifact_paths import knowledge_notes_path, knowledge_visual_path, source_knowledge_notes_path
+from app.phase import with_phase
 from app.config import Settings
 from app.intellex.wiki_candidates import WikiCandidate, promote_candidates
 from app.knowledge.answer_pool import (
@@ -111,6 +112,7 @@ class KnowledgeProjectService:
         images: dict[str, bytes] | None = None,
         many_classes: bool = False,
         class_catalog: list[dict[str, Any]] | None = None,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         if many_classes:
             if lesson is not None or source is not None:
@@ -130,6 +132,7 @@ class KnowledgeProjectService:
                 images=images or {},
                 storage=storage,
                 class_catalog=class_catalog or [],
+                phase=phase,
             )
         if lesson is not None and source is not None:
             raise KnowledgeProjectError("Choose a book or a class.")
@@ -146,6 +149,7 @@ class KnowledgeProjectService:
                 content=content,
                 images=images or {},
                 storage=storage,
+                phase=phase,
             )
         if source is None:
             raise KnowledgeProjectError("Choose a book or a class.")
@@ -175,6 +179,7 @@ class KnowledgeProjectService:
 
         try:
             project = await self.projects.create(
+                with_phase(
                 {
                     "workspace_id": workspace_id,
                     "owner_id": owner_id,
@@ -186,6 +191,8 @@ class KnowledgeProjectService:
                     "notes_mime_type": "application/json",
                     "notes_byte_size": len(payload),
                 },
+                phase,
+                ),
             )
             return await self._commit_structured_project(
                 project,
@@ -218,6 +225,7 @@ class KnowledgeProjectService:
         images: dict[str, bytes],
         storage: SupabaseStorageClient,
         class_catalog: list[dict[str, Any]] | None = None,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         """Save a question pack or a study guide on a class.
 
@@ -261,6 +269,7 @@ class KnowledgeProjectService:
                 parsed=parsed,
                 images=images,
                 storage=storage,
+                phase=phase,
             )
         if not parsed.questions:
             raise KnowledgeProjectError("The question pack has no questions.")
@@ -282,6 +291,7 @@ class KnowledgeProjectService:
         project_id = ""
         try:
             project = await self.projects.create(
+                with_phase(
                 {
                     "workspace_id": workspace_id,
                     "owner_id": owner_id,
@@ -294,6 +304,8 @@ class KnowledgeProjectService:
                     "notes_mime_type": "application/json",
                     "notes_byte_size": len(payload),
                 },
+                phase,
+                ),
             )
             project_id = str(project["id"])
             path = knowledge_notes_path(workspace_slug, project_id, stored_name)
@@ -351,6 +363,7 @@ class KnowledgeProjectService:
         parsed: StructuredNotes,
         images: dict[str, bytes],
         storage: SupabaseStorageClient,
+        phase: str | None = None,
     ) -> dict[str, Any]:
         """Write a class study guide into the wiki. The project belongs to the class."""
         if parsed.questions:
@@ -365,6 +378,7 @@ class KnowledgeProjectService:
         project_id = ""
         try:
             project = await self.projects.create(
+                with_phase(
                 {
                     "workspace_id": workspace_id,
                     "owner_id": owner_id,
@@ -377,6 +391,8 @@ class KnowledgeProjectService:
                     "notes_mime_type": "application/json",
                     "notes_byte_size": len(payload),
                 },
+                phase,
+                ),
             )
             project_id = str(project["id"])
             path = knowledge_notes_path(workspace_slug, project_id, stored_name)
@@ -1342,6 +1358,7 @@ class KnowledgeProjectService:
         if not source_id and job != "attach":
             raise KnowledgeProjectError("Drafting still needs a book.")
         run = await self.production_runs.create(
+            with_phase(
             {
                 "workspace_id": project["workspace_id"],
                 "owner_id": project["owner_id"],
@@ -1351,6 +1368,8 @@ class KnowledgeProjectService:
                 "pipeline": pipeline,
                 "status": "queued",
             },
+            project.get("phase") if isinstance(project.get("phase"), str) else None,
+            ),
         )
         run_id = str(run["id"])
         changes: dict[str, Any] = {"status": "drafting", run_column: run_id, "error": None}
@@ -1465,6 +1484,7 @@ def _assessment_rows(
     for item in generated:
         shared = {
             "workspace_id": project["workspace_id"],
+            "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
             "source_id": project["source_id"],
             "knowledge_project_id": project["id"],
             "difficulty": item.get("difficulty") or "medium",
@@ -1604,6 +1624,7 @@ def _imported_question_rows(
             criteria = []
         row = {
             "workspace_id": project["workspace_id"],
+            "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
             "source_id": project.get("source_id"),
             "lesson_id": lesson_id,
             "difficulty": item.get("difficulty") or "medium",
@@ -1711,6 +1732,7 @@ def _flashcard_row(project: dict[str, Any], plan: dict[str, Any], entry: dict[st
         card_visual = {**visual, "placement": PLACEMENT_FOR_LAYOUT[layout]}
     return {
         "workspace_id": project["workspace_id"],
+        "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
         "source_id": project["source_id"],
         "knowledge_project_id": str(project["id"]),
         "front": front,

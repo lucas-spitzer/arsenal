@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import {
@@ -11,6 +12,7 @@ import {
   type LeaderboardEntry,
   type SubjectKind,
 } from '../../lib/atlasApi'
+import { getQuiz, type Quiz } from '../../lib/workspaceApi'
 import { Loader } from '../shared/Loader'
 import { StudyHead } from './StudySessionChrome'
 import { WeakQuestionPractice } from './WeakQuestionPractice'
@@ -34,6 +36,7 @@ function localTimeZone(): string {
 
 export function AnalyticsView() {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { quizzes } = useWorkspaceData()
   const { approvedUser } = useAuth()
   const isAdmin = isAdminAccess(approvedUser?.role)
@@ -46,8 +49,14 @@ export function AnalyticsView() {
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
   const [practicing, setPracticing] = useState<DashboardWeakQuestion | null>(null)
   const [reload, setReload] = useState(0)
+  const [shownPhase, setShownPhase] = useState(phase)
+  if (shownPhase !== phase) {
+    setShownPhase(phase)
+    setSubject(ALL_SUBJECTS)
+    setPracticing(null)
+  }
 
-  const requestKey = `${workspaceId ?? ''}|${studentId}|${subject}`
+  const requestKey = `${workspaceId ?? ''}|${studentId}|${subject}|${phase}`
   const dashboard = loaded?.key === requestKey ? loaded.dashboard : null
   const error = failure?.key === requestKey ? failure.message : null
 
@@ -69,13 +78,14 @@ export function AnalyticsView() {
   useEffect(() => {
     if (!workspaceId) return
     let cancelled = false
-    const key = `${workspaceId}|${studentId}|${subject}`
+    const key = `${workspaceId}|${studentId}|${subject}|${phase}`
     const picked = parseSubject(subject)
     getDashboard(workspaceId, {
       userId: studentId || null,
       subjectKind: picked?.kind ?? null,
       subjectId: picked?.id ?? null,
       tz: localTimeZone(),
+      phase,
     })
       .then((next) => {
         if (!cancelled) {
@@ -91,10 +101,29 @@ export function AnalyticsView() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, studentId, subject, reload])
+  }, [phase, workspaceId, studentId, subject, reload])
 
   const mine = studentId === ''
-  const practiceQuiz = practicing ? quizzes.find((quiz) => quiz.id === practicing.quiz_id) ?? null : null
+  const listedQuiz = practicing ? quizzes.find((quiz) => quiz.id === practicing.quiz_id) ?? null : null
+  const [fetchedQuiz, setFetchedQuiz] = useState<Quiz | null>(null)
+  const practiceQuizId = practicing?.quiz_id ?? null
+
+  useEffect(() => {
+    if (!practiceQuizId || listedQuiz) return
+    let cancelled = false
+    getQuiz(practiceQuizId)
+      .then((quiz) => {
+        if (!cancelled) setFetchedQuiz(quiz)
+      })
+      .catch(() => {
+        if (!cancelled) setFetchedQuiz(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [listedQuiz, practiceQuizId])
+
+  const practiceQuiz = listedQuiz ?? (fetchedQuiz?.id === practiceQuizId ? fetchedQuiz : null)
 
   const openPractice = (row: DashboardWeakQuestion) => {
     if (!mine) return

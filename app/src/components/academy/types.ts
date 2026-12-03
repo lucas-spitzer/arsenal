@@ -1,3 +1,4 @@
+import type { Phase } from '../../features/phase/phase'
 import type { LucideIcon } from 'lucide-react'
 import {
   BookOpen,
@@ -74,23 +75,33 @@ export function showsFlashcardDeck(isAdmin: boolean): boolean {
   return isAdmin
 }
 
-export function defaultAcademyPage(isAdmin: boolean, studentAccess = false): AcademyPage {
+export function defaultAcademyPage(isAdmin: boolean, studentAccess = false, phase: Phase = 'I'): AcademyPage {
+  if (phase === 'II') return 'calendar'
   if (isAdmin || studentAccess) return 'leaderboard'
   return 'calendar'
 }
 
-export function academyRailForRole(isAdmin: boolean, studentAccess = false) {
-  if (isAdmin) return academyRailItems
-  return academyRailItems.filter((item) => {
-    if (alwaysAdminAcademyPages.has(item.id)) return false
-    if (challengeAcademyPages.has(item.id)) return studentAccess
-    return true
-  })
+export function academyRailForRole(isAdmin: boolean, studentAccess = false, phase: Phase = 'I') {
+  const items = isAdmin
+    ? academyRailItems
+    : academyRailItems.filter((item) => {
+        if (alwaysAdminAcademyPages.has(item.id)) return false
+        if (challengeAcademyPages.has(item.id)) return studentAccess
+        return true
+      })
+  if (phase === 'II') return items.filter((item) => item.id !== 'leaderboard')
+  return items
 }
 
-export function academyPageForRole(page: AcademyPage, isAdmin: boolean, studentAccess = false): AcademyPage {
+export function academyPageForRole(
+  page: AcademyPage,
+  isAdmin: boolean,
+  studentAccess = false,
+  phase: Phase = 'I',
+): AcademyPage {
+  if (phase === 'II' && page === 'leaderboard') return 'calendar'
   if (isAdmin) return page
-  if (alwaysAdminAcademyPages.has(page)) return defaultAcademyPage(false, studentAccess)
-  if (challengeAcademyPages.has(page) && !studentAccess) return defaultAcademyPage(false, false)
+  if (alwaysAdminAcademyPages.has(page)) return defaultAcademyPage(false, studentAccess, phase)
+  if (challengeAcademyPages.has(page) && !studentAccess) return defaultAcademyPage(false, false, phase)
   return page
 }

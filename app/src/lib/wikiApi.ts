@@ -1,3 +1,5 @@
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { apiRequest } from './apiClient'
 import type { WikiEntry } from './workspaceApi'
 
@@ -134,8 +136,9 @@ export async function createWikiEntry(
     pronunciation?: string | null
     origin?: Record<string, unknown>
   },
+  phase?: Phase,
 ): Promise<WikiEntry> {
-  return apiRequest<WikiEntry>(`/workspaces/${workspaceId}/wiki/entries`, {
+  return apiRequest<WikiEntry>(withPhase(`/workspaces/${workspaceId}/wiki/entries`, phase), {
     method: 'POST',
     body: JSON.stringify(payload),
   })

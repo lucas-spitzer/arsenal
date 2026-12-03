@@ -1,5 +1,6 @@
 import { Download, ExternalLink, MessagesSquare, Paperclip, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { createThread } from '../../lib/assistantApi'
 import {
@@ -99,6 +100,7 @@ function MaterialsRow({
 
 export function ObjectivesView({ focusLessonId = null, focusResourceId = null, onOpen }: ObjectivesViewProps) {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const workspaceId = activeWorkspace?.id ?? null
   const { lessons, error, hasLoaded, isLoading } = useLessons(workspaceId)
 
@@ -154,7 +156,7 @@ export function ObjectivesView({ focusLessonId = null, focusResourceId = null, o
         submode: 'tbs',
         lesson_id: lesson.id,
         seed_prompt: lessonSeedPrompt(lesson),
-      })
+      }, phase)
       onOpen('discussions', { ...emptyAcademyScope, threadId: thread.id })
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not start the discussion.')

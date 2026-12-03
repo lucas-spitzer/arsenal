@@ -1,3 +1,5 @@
+import type { Phase } from '../features/phase/phase'
+import { withPhase } from '../features/phase/phase'
 import { apiRequest, apiRequestVoid } from './apiClient'
 
 // A class opened from its Library shelf. Separate from wiki entries with entry_kind 'elo'.
@@ -57,15 +59,16 @@ export interface LessonInput {
 
 const base = (workspaceId: string) => `/workspaces/${workspaceId}/lessons`
 
-export async function listLessons(workspaceId: string): Promise<Lesson[]> {
-  return apiRequest<Lesson[]>(base(workspaceId))
+export async function listLessons(workspaceId: string, phase?: Phase): Promise<Lesson[]> {
+  return apiRequest<Lesson[]>(withPhase(base(workspaceId), phase))
 }
 
 export async function createLesson(
   workspaceId: string,
   payload: LessonInput & { objectives: LessonObjectiveInput[] },
+  phase?: Phase,
 ): Promise<Lesson> {
-  return apiRequest<Lesson>(base(workspaceId), { method: 'POST', body: JSON.stringify(payload) })
+  return apiRequest<Lesson>(withPhase(base(workspaceId), phase), { method: 'POST', body: JSON.stringify(payload) })
 }
 
 export async function updateLesson(
