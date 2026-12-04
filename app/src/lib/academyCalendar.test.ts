@@ -140,6 +140,7 @@ describe('isAirContractEvent', () => {
     expect(
       isAirContractEvent(event({ title: 'Deputy Commandant of Aviation (DCA) engagement' })),
     ).toBe(true)
+    expect(isAirContractEvent(event({ title: 'ASTB 2' }))).toBe(true)
     expect(isAirContractEvent(event({ title: 'MCCS uniform measurements' }))).toBe(false)
   })
 })
@@ -153,6 +154,7 @@ describe('deadline marks', () => {
     expect(chipLabel(event({ kind: 'deadline', title: 'Read MCDP 1-3' }))).toBe('Due ODT')
     expect(chipLabel(event({ kind: 'deadline', title: 'Print & Laminate Land Nav Route Card' }))).toBe('Due ODT')
     expect(chipLabel(event({ kind: 'deadline', title: 'Acquire Whistle' }))).toBe('Due ODT')
+    expect(chipLabel(event({ kind: 'deadline', title: 'Copy of combat orders' }))).toBe('Due ODT')
     expect(
       chipLabel(event({ kind: 'deadline', title: 'METT-TC worksheet for Contact Patrol Part 2' })),
     ).toBe('Due ODT')

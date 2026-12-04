@@ -54,10 +54,12 @@ const ODT_DEADLINES = new Set([
   'Print & Laminate Land Nav Route Card',
   'Acquire Whistle',
   'METT-TC worksheet for Contact Patrol Part 2',
+  'Copy of combat orders',
 ])
 const AIR_CONTRACT_TITLES = new Set([
   'Flight Physicals',
   'Deputy Commandant of Aviation (DCA) engagement',
+  'ASTB 2',
 ])
 const HIKE_BACK = 'Hike to McGlothlin Hall'
 /** Sort-only clock for the untimed Friday hike, after the range and before de-issue. */
@@ -70,7 +72,7 @@ export function eventIdentity(title: string): { id: string | null; title: string
   return { id: match[1], title: match[2] }
 }
 
-/** Flight Physicals and the DCA engagement are for air contracts only. */
+/** Flight Physicals, the DCA engagement, and ASTB 2 are for air contracts only. */
 export function isAirContractEvent(event: Pick<CalendarEvent, 'title'>): boolean {
   return AIR_CONTRACT_TITLES.has(eventIdentity(event.title).title)
 }

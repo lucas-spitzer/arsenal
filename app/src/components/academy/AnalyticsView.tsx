@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isAdminAccess } from '../../features/auth/access'
+import { isAdminAccess, isObserverAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -14,6 +14,7 @@ import {
 } from '../../lib/atlasApi'
 import { getQuiz, type Quiz } from '../../lib/workspaceApi'
 import { Loader } from '../shared/Loader'
+import { PlatoonExamView } from './PlatoonExamView'
 import { StudyHead } from './StudySessionChrome'
 import { WeakQuestionPractice } from './WeakQuestionPractice'
 
@@ -40,11 +41,15 @@ export function AnalyticsView() {
   const { quizzes } = useWorkspaceData()
   const { approvedUser } = useAuth()
   const isAdmin = isAdminAccess(approvedUser?.role)
+  const isObserver = isObserverAccess(approvedUser?.role)
   const workspaceId = activeWorkspace?.id ?? null
 
   const [studentId, setStudentId] = useState('')
   const [subject, setSubject] = useState(ALL_SUBJECTS)
   const [roster, setRoster] = useState<LeaderboardEntry[]>([])
+  const [rosterState, setRosterState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const audience = isObserver ? PLATOON : studentId
+  const showPlatoonExam = audience === PLATOON
   const [loaded, setLoaded] = useState<{ key: string; dashboard: Dashboard } | null>(null)
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
   const [practicing, setPracticing] = useState<DashboardWeakQuestion | null>(null)
@@ -56,32 +61,38 @@ export function AnalyticsView() {
     setPracticing(null)
   }
 
-  const requestKey = `${workspaceId ?? ''}|${studentId}|${subject}|${phase}`
+  const requestKey = `${workspaceId ?? ''}|${audience}|${subject}|${phase}`
   const dashboard = loaded?.key === requestKey ? loaded.dashboard : null
   const error = failure?.key === requestKey ? failure.message : null
 
   useEffect(() => {
-    if (!workspaceId || !isAdmin) return
+    if (!workspaceId || (!isAdmin && !showPlatoonExam)) return
     let cancelled = false
     getLeaderboard(workspaceId)
       .then((board) => {
-        if (!cancelled) setRoster(board.entries)
+        if (!cancelled) {
+          setRoster(board.entries)
+          setRosterState('ready')
+        }
       })
       .catch(() => {
-        if (!cancelled) setRoster([])
+        if (!cancelled) {
+          setRoster([])
+          setRosterState('error')
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [workspaceId, isAdmin])
+  }, [workspaceId, isAdmin, showPlatoonExam])
 
   useEffect(() => {
-    if (!workspaceId) return
+    if (!workspaceId || showPlatoonExam) return
     let cancelled = false
-    const key = `${workspaceId}|${studentId}|${subject}|${phase}`
+    const key = `${workspaceId}|${audience}|${subject}|${phase}`
     const picked = parseSubject(subject)
     getDashboard(workspaceId, {
-      userId: studentId || null,
+      userId: audience || null,
       subjectKind: picked?.kind ?? null,
       subjectId: picked?.id ?? null,
       tz: localTimeZone(),
@@ -101,9 +112,9 @@ export function AnalyticsView() {
     return () => {
       cancelled = true
     }
-  }, [phase, workspaceId, studentId, subject, reload])
+  }, [phase, workspaceId, audience, subject, reload, showPlatoonExam])
 
-  const mine = studentId === ''
+  const mine = audience === ''
   const listedQuiz = practicing ? quizzes.find((quiz) => quiz.id === practicing.quiz_id) ?? null : null
   const [fetchedQuiz, setFetchedQuiz] = useState<Quiz | null>(null)
   const practiceQuizId = practicing?.quiz_id ?? null
@@ -194,7 +205,7 @@ export function AnalyticsView() {
                       <p className="anl__row-title">{row.question}</p>
                       <p className="anl__note">
                         {row.subject_name} · {row.correct_count} correct, {row.incorrect_count} missed
-                        {studentId === PLATOON ? ' across the platoon' : ''}
+                        {audience === PLATOON ? ' across the platoon' : ''}
                       </p>
                     </div>
                     {mine ? (
@@ -217,11 +228,15 @@ export function AnalyticsView() {
   const subjects = loaded?.dashboard.subjects ?? []
 
   return (
-    <section className="anl study-session" aria-busy={!dashboard && !error}>
+    <section className="anl study-session" aria-busy={!showPlatoonExam && !dashboard && !error}>
       <StudyHead
-        eyebrow="Atlas Points"
+        eyebrow={showPlatoonExam ? 'Phase I exam' : 'Atlas Points'}
         title="Analytics"
-        description="Points, mastery, and accuracy by subject, with the questions that need work."
+        description={
+          showPlatoonExam
+            ? 'Written Exam I is closed. Preparedness, study time, and the sections people marked come from the feedback form.'
+            : 'Points, mastery, and accuracy by subject, with the questions that need work.'
+        }
       />
 
       <div className="anl__toolbar">
@@ -237,7 +252,7 @@ export function AnalyticsView() {
               }}
             >
               <option value="">Me</option>
-              <option value={PLATOON}>Whole platoon</option>
+              <option value={PLATOON}>Platoon</option>
               {roster
                 .filter((entry) => !entry.user_id.startsWith('email:'))
                 .map((entry) => (
@@ -248,26 +263,28 @@ export function AnalyticsView() {
             </select>
           </label>
         ) : null}
-        <label className="lib__select">
-          <span className="lib__select-label">Subject</span>
-          <select
-            value={subject}
-            onChange={(event) => {
-              setSubject(event.target.value)
-              setPracticing(null)
-            }}
-          >
-            <option value={ALL_SUBJECTS}>All subjects</option>
-            {subjects.map((row) => (
-              <option key={`${row.subject_kind}:${row.subject_id}`} value={`${row.subject_kind}:${row.subject_id}`}>
-                {row.subject_name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {showPlatoonExam ? null : (
+          <label className="lib__select">
+            <span className="lib__select-label">Subject</span>
+            <select
+              value={subject}
+              onChange={(event) => {
+                setSubject(event.target.value)
+                setPracticing(null)
+              }}
+            >
+              <option value={ALL_SUBJECTS}>All subjects</option>
+              {subjects.map((row) => (
+                <option key={`${row.subject_kind}:${row.subject_id}`} value={`${row.subject_kind}:${row.subject_id}`}>
+                  {row.subject_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
-      {body}
+      {showPlatoonExam ? <PlatoonExamView entries={roster} standings={rosterState} /> : body}
     </section>
   )
 }
