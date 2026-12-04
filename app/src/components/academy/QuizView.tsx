@@ -1,5 +1,6 @@
 import { Info, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAtlas } from '../../features/atlas/atlasContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -52,6 +53,7 @@ export function QuizView({
   const [feedback, setFeedback] = useState<AnswerSubmitResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [examNoticeOpen, setExamNoticeOpen] = useState(false)
   const [finished, setFinished] = useState(false)
   const [misses, setMisses] = useState<Miss[]>([])
   const [apGained, setApGained] = useState(0)
@@ -88,6 +90,10 @@ export function QuizView({
   const isLast = index >= questions.length - 1
 
   const begin = async () => {
+    if (phase === 'II') {
+      setExamNoticeOpen(true)
+      return
+    }
     if (!activeWorkspace) return
     setError(null)
     setFinished(false)
@@ -376,6 +382,47 @@ export function QuizView({
           </>
         ) : null}
       </div>
+      {examNoticeOpen ? <PhaseExamNotice onClose={() => setExamNoticeOpen(false)} /> : null}
     </section>
+  )
+}
+
+function PhaseExamNotice({ onClose }: { onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
+  return createPortal(
+    <div className="quiz__notice-backdrop" onClick={onClose} role="presentation">
+      <div
+        ref={panelRef}
+        className="quiz__notice"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quiz-phase-notice-title"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="quiz-phase-notice-title">Exam not available</h2>
+        <p>
+          Phase II exam material has not been loaded yet. Select Phase I in the top right to practice
+          previous material.
+        </p>
+        <button type="button" className="study__btn study__btn--primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>,
+    document.body,
   )
 }

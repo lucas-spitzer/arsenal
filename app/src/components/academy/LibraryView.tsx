@@ -16,6 +16,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import { isFocused, useLibraryFocus, type LibraryFocusState } from '../../lib/libraryFocus'
@@ -49,7 +50,7 @@ const CLASS_KIND_CHIPS = [
   { value: 'quiz' as const, label: 'Quiz', icon: HelpCircle },
 ]
 import { StudyHead } from './StudySessionChrome'
-import type { AcademyPage, AcademyScope } from './types'
+import { questionTileOpen, type AcademyPage, type AcademyScope } from './types'
 
 const KIND_META: Record<
   OutputItem['kind'],
@@ -79,6 +80,12 @@ function downloadTitle(item: OutputItem): string {
   if (item.kind === 'material') return 'Download study material'
   if (item.isAudiobook) return 'Download audiobook'
   return 'Download audio'
+}
+
+function opensReader(item: OutputItem): boolean {
+  if (item.isAudiobook) return false
+  if (item.kind === 'book' || item.kind === 'artifact') return true
+  return item.kind === 'audio' && item.isNarration
 }
 
 function openLabel(item: OutputItem): string {
@@ -155,6 +162,8 @@ export function LibraryView({
   const { activeWorkspace } = useWorkspace()
   const { focus, toggleFocus } = useLibraryFocus(activeWorkspace?.id ?? null)
   const { compact } = useAcademyChrome()
+  const { phase } = usePhase()
+  const hideReader = phase === 'II'
   const navigate = useNavigate()
 
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null)
@@ -203,6 +212,7 @@ export function LibraryView({
       void downloadArtifact(item.id)
       return
     }
+    if (hideReader && opensReader(item)) return
     if (item.kind === 'audio') {
       if (item.isNarration) {
         if (item.sourceId) navigate(`/app/reader/${item.sourceId}`)
@@ -232,7 +242,17 @@ export function LibraryView({
       onOpen('wiki', { sourceId: item.sourceId, targetId: null, projectId: null, wikiKind: null })
       return
     }
-    if (item.kind === 'flashcard' || item.kind === 'question' || item.kind === 'scenario') {
+    if (item.kind === 'question') {
+      const target = questionTileOpen(item)
+      onOpen(target.page, {
+        sourceId: target.sourceId,
+        lessonId: target.lessonId,
+        targetId: null,
+        projectId: null,
+      })
+      return
+    }
+    if (item.kind === 'flashcard' || item.kind === 'scenario') {
       if (item.runnerPage) {
         onOpen(item.runnerPage, {
           sourceId: item.lessonId ?? item.sourceId,
@@ -253,6 +273,7 @@ export function LibraryView({
 
   const tileActions: TileActions = {
     focus,
+    hideReader,
     onOpen: handleOpen,
     onDownload: (item) => void downloadArtifact(item.id),
     onToggleFocus: toggleFocus,
@@ -378,6 +399,7 @@ export function LibraryView({
 
 type TileActions = {
   focus: LibraryFocusState
+  hideReader: boolean
   onOpen: (item: OutputItem) => void
   onDownload: (item: OutputItem) => void
   onToggleFocus: (item: OutputItem) => void
@@ -452,6 +474,7 @@ function OutputTile({
   mode,
   showKind,
   focus,
+  hideReader,
   onOpen,
   onDownload,
   onToggleFocus,
@@ -461,6 +484,7 @@ function OutputTile({
   const focused = isFocused(focus, item)
   const { main, sub } = tileText(item, { mode, showKind })
   const verb = openLabel(item)
+  const showOpen = !(hideReader && opensReader(item))
   return (
     <article className="lib__tile">
       <span className={`lib__tile-icon ${meta.cls}`}>
@@ -506,15 +530,17 @@ function OutputTile({
           <Star size={14} aria-hidden="true" />
         </button>
       </div>
-      <button
-        type="button"
-        className="lib__open lib__tile-open"
-        onClick={() => onOpen(item)}
-        aria-label={`${verb} ${outputChipLabel(item)}, ${item.footer}`}
-      >
-        {verb}
-        <ChevronRight size={12} aria-hidden="true" />
-      </button>
+      {showOpen ? (
+        <button
+          type="button"
+          className="lib__open lib__tile-open"
+          onClick={() => onOpen(item)}
+          aria-label={`${verb} ${outputChipLabel(item)}, ${item.footer}`}
+        >
+          {verb}
+          <ChevronRight size={12} aria-hidden="true" />
+        </button>
+      ) : null}
     </article>
   )
 }

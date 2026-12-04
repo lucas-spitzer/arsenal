@@ -33,7 +33,7 @@ const SHELL_STORAGE_KEY = 'arsenal.foundryShell'
 
 const foundryPageIds = new Set(railItems.map((item) => item.id))
 const academyRailPageIds = new Set(academyRailItems.map((item) => item.id))
-const academyPageIds = new Set<AcademyPage>([...academyRailPageIds, 'wiki', 'objectives'])
+const academyPageIds = new Set<AcademyPage>([...academyRailPageIds, 'wiki', 'questions', 'objectives'])
 
 type ShellState = {
   mode: AppMode
@@ -111,9 +111,10 @@ export function FoundryShell() {
     setShell((shellState) => ({ ...shellState, academyScope: nextScope }))
   }
 
-  // URL-addressable screens: /app/reader/:sourceId?seg=N (Reader) and
+  // URL-addressable screens: /app/reader/:sourceId?seg=N (Reader on Phase I) and
   // /app/elo/:lessonId?resource=ID (ELO citations from Discussions).
   // When either route is active it overrides the state-driven tabs.
+  // Phase II drops the reader route and returns to /app.
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -122,15 +123,20 @@ export function FoundryShell() {
   const eloMatch = matchPath('/app/elo/:lessonId', location.pathname)
   const routedLessonId = eloMatch?.params.lessonId ?? null
   const routedResourceId = routedLessonId ? searchParams.get('resource') : null
-  const isRouted = Boolean(routedSourceId || routedLessonId)
+  const readerRouted = Boolean(routedSourceId) && phase !== 'II'
+  const isRouted = readerRouted || Boolean(routedLessonId)
   const segParam = searchParams.get('seg')
   const parsedSeg = segParam != null && segParam !== '' ? Number.parseInt(segParam, 10) : NaN
   const seg = Number.isFinite(parsedSeg) ? parsedSeg : null
 
+  useEffect(() => {
+    if (phase === 'II' && routedSourceId) navigate('/app', { replace: true })
+  }, [navigate, phase, routedSourceId])
+
   const isAcademy = !isAdmin || isRouted || mode === 'academy'
   const academyMobile = useAcademyMobile()
   const academyCompact = isAcademy && academyMobile
-  const activeAcademyPage: AcademyPage = routedSourceId
+  const activeAcademyPage: AcademyPage = readerRouted
     ? 'reader'
     : routedLessonId
       ? 'objectives'

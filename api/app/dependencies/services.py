@@ -24,6 +24,7 @@ from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.wiki_entries import WikiEntryRepository
 from app.repositories.wiki_ingest_batches import WikiIngestBatchRepository
 from app.repositories.workspaces import WorkspaceRepository
+from app.qngen.quiz_authoring import QuizAuthoringService
 from app.services.assistant import AssistantService
 from app.services.atlas import AtlasService
 from app.services.knowledge_projects import KnowledgeProjectService
@@ -128,6 +129,12 @@ def get_assessment_repository(
     db: Annotated[SupabaseRestClient, Depends(get_supabase_rest_client)],
 ) -> AssessmentRepository:
     return AssessmentRepository(db)
+
+
+def get_quiz_authoring_service(
+    assessments: Annotated[AssessmentRepository, Depends(get_assessment_repository)],
+) -> QuizAuthoringService:
+    return QuizAuthoringService(assessments)
 
 
 def get_retrieval_repository(

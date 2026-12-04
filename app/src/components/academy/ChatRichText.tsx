@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { usePhase } from '../../features/phase/phaseContext'
 import type { Citation } from '../../lib/assistantApi'
+import { isAcademyReaderLink } from './types'
 
 /* Lightweight renderer for assistant chat text. Supports the emphasis subset
    the tutor actually emits (**bold**, *italic*) plus inline [n] citation
@@ -151,7 +153,10 @@ function InlineCitation({
   citation?: Citation
 }) {
   const navigate = useNavigate()
+  const { phase } = usePhase()
   if (!citation) return <>[{citationNumber}]</>
+  const link = citation.reader_link
+  const readerBlocked = Boolean(link && phase === 'II' && isAcademyReaderLink(link))
   const tooltip = citation.snippet
     ? `${citation.label}\n\n${citation.snippet}`
     : citation.label
@@ -161,8 +166,11 @@ function InlineCitation({
       className="chat__inline-cite"
       title={tooltip}
       aria-label={`Citation ${citationNumber}: ${citation.label}`}
-      disabled={!citation.reader_link}
-      onClick={() => citation.reader_link && navigate(citation.reader_link)}
+      disabled={!link || readerBlocked}
+      onClick={() => {
+        if (!link || readerBlocked) return
+        navigate(link)
+      }}
     >
       {citationNumber}
     </button>

@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Maximize2, Minimize2, Target } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { usePhase } from '../../features/phase/phaseContext'
 import type { Lesson } from '../../lib/lessonsApi'
 import { useAcademyChrome } from './academyChromeContext'
 import { PhaseSelect } from './PhaseSelect'
@@ -146,6 +147,7 @@ export function StudySourceReference({
   detail?: string
 }) {
   const navigate = useNavigate()
+  const { phase } = usePhase()
   return (
     <aside className="study-session__reference" aria-label="Source reference">
       <div className="study-session__reference-head">
@@ -156,14 +158,16 @@ export function StudySourceReference({
         <BookOpen size={17} aria-hidden />
       </div>
       {detail && <p className="study-session__reference-detail">{detail}</p>}
-      <button
-        type="button"
-        className="study-session__reference-link"
-        disabled={!sourceId}
-        onClick={() => sourceId && navigate(`/app/reader/${sourceId}`)}
-      >
-        Open in reader <ChevronRight size={15} />
-      </button>
+      {phase === 'II' ? null : (
+        <button
+          type="button"
+          className="study-session__reference-link"
+          disabled={!sourceId}
+          onClick={() => sourceId && navigate(`/app/reader/${sourceId}`)}
+        >
+          Open in reader <ChevronRight size={15} />
+        </button>
+      )}
     </aside>
   )
 }

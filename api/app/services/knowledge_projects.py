@@ -4,25 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
-import random
 import uuid
-import zlib
 from typing import Any
 
 from app.artifact_paths import knowledge_notes_path, knowledge_visual_path, source_knowledge_notes_path
 from app.phase import with_phase
 from app.config import Settings
 from app.intellex.wiki_candidates import WikiCandidate, promote_candidates
-from app.knowledge.answer_pool import (
-    BLOOM_LEVELS,
-    TRUE_FALSE,
-    TRUE_FALSE_OPTIONS,
-    AnswerPool,
-    AnswerPoolError,
-    Draw,
-    draw,
-    validate_pool,
-)
+from app.knowledge.answer_pool import BLOOM_LEVELS, AnswerPool, draw
 from app.knowledge.cards import (
     CHOICE_QUESTION_FORMATS,
     LAYOUTS,
@@ -46,7 +35,7 @@ from app.knowledge.visuals import (
     visual_for_response,
 )
 from app.qngen.canonical_context import ConceptCard
-from app.qngen.skills.shared.item_mapping import normalize_question_type
+from app.qngen.quiz_authoring import QuizAuthoringError, apply_question_save
 from app.qngen.stages.quiz_gen import QuizGenStage
 from app.qngen.stages.scenario_gen import ScenarioGenStage
 from app.pipeline import (
@@ -918,20 +907,23 @@ class KnowledgeProjectService:
         self._require_status(project, "composing")
         if plan.get("item_type") != kind or not plan.get("assessment_id"):
             raise KnowledgeProjectError(f"This row is not a saved {kind}.")
-        item_format = str(payload.get("format") or "")
-        _check_format(kind, item_format)
-        bloom = payload.get("bloom_level") or None
-        if bloom is not None:
-            _check_bloom(str(bloom))
-        difficulty = str(payload.get("difficulty") or "medium")
-        if difficulty not in {"easy", "medium", "hard"}:
-            raise KnowledgeProjectError("Choose a difficulty.")
         if kind == "question":
-            changes = _question_changes(payload, item_format=item_format)
+            try:
+                changes = apply_question_save(payload)
+            except QuizAuthoringError as exc:
+                raise KnowledgeProjectError(str(exc)) from exc
         else:
+            item_format = str(payload.get("format") or "")
+            _check_format(kind, item_format)
+            bloom = payload.get("bloom_level") or None
+            if bloom is not None:
+                _check_bloom(str(bloom))
+            difficulty = str(payload.get("difficulty") or "medium")
+            if difficulty not in {"easy", "medium", "hard"}:
+                raise KnowledgeProjectError("Choose a difficulty.")
             changes = _scenario_changes(payload, item_format=item_format)
-        changes["bloom_level"] = bloom
-        changes["difficulty"] = difficulty
+            changes["bloom_level"] = bloom
+            changes["difficulty"] = difficulty
         await self.projects.update_row(TABLE_FOR_KIND[kind], str(plan["assessment_id"]), changes)
         updated = await self.projects.update_plan(str(plan["id"]), {"draft": None})
         return updated or plan
@@ -1780,63 +1772,6 @@ def _stems(kind: str, rows: list[dict[str, Any]]) -> list[str]:
         if text:
             stems.append(text)
     return stems
-
-
-def _question_changes(payload: dict[str, Any], *, item_format: str) -> dict[str, Any]:
-    question = " ".join(str(payload.get("question") or "").split())
-    if not question:
-        raise KnowledgeProjectError("Write the question.")
-    explanation = str(payload.get("explanation") or "").strip() or None
-    if item_format == SHORT_ANSWER:
-        criteria = [
-            " ".join(str(item).split())
-            for item in payload.get("evaluation_criteria") or []
-            if str(item).strip()
-        ]
-        if not criteria:
-            raise KnowledgeProjectError("Add at least one criterion.")
-        return {
-            "question": question,
-            "subtype": item_format,
-            "question_type": normalize_question_type(item_format),
-            "options": [],
-            "correct_answer": "",
-            "answer_pool": {},
-            "evaluation_criteria": criteria,
-            "explanation": explanation,
-        }
-    try:
-        pool = AnswerPool.model_validate(payload.get("answer_pool") or {})
-        pool.correct = [" ".join(text.split()) for text in pool.correct if text.strip()]
-        for row in pool.distractors:
-            row.text = " ".join(row.text.split())
-        pool.distractors = [row for row in pool.distractors if row.text]
-        validate_pool(pool, item_format)
-        rendered = _default_render(question, pool, item_format)
-    except AnswerPoolError as exc:
-        raise KnowledgeProjectError(str(exc)) from exc
-    return {
-        "question": rendered.question or question,
-        "subtype": item_format,
-        "question_type": normalize_question_type(item_format),
-        "options": rendered.options,
-        "correct_answer": rendered.correct_answer,
-        "answer_pool": pool.model_dump(),
-        "evaluation_criteria": [],
-        "explanation": explanation,
-    }
-
-
-def _default_render(question: str, pool: AnswerPool, item_format: str) -> Draw:
-    """One deterministic draw stored on the row for readers without pool support."""
-    if item_format == TRUE_FALSE:
-        if question in pool.correct:
-            return Draw(question=question, options=list(TRUE_FALSE_OPTIONS), correct_answer="True")
-        if any(row.text == question for row in pool.distractors):
-            return Draw(question=question, options=list(TRUE_FALSE_OPTIONS), correct_answer="False")
-        return draw(pool, item_format, random.Random(0))
-    picked = draw(pool, item_format, random.Random(zlib.crc32(question.encode("utf-8"))))
-    return Draw(options=picked.options, correct_answer=picked.correct_answer)
 
 
 def _scenario_changes(payload: dict[str, Any], *, item_format: str) -> dict[str, Any]:

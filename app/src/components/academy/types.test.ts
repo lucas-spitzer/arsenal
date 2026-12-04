@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   academyPageForRole,
   academyRailForRole,
+  academyRailItems,
   defaultAcademyPage,
+  isAcademyReaderLink,
+  questionTileOpen,
   quizLaunchFromScope,
   showsFlashcardDeck,
 } from './types'
@@ -70,14 +73,60 @@ describe('academy rail gating', () => {
     expect(academyPageForRole('quiz', false, true)).toBe('quiz')
   })
 
-  it('hides the leaderboard on Phase II and keeps it on Phase I', () => {
+  it('hides the leaderboard and reader on Phase II and keeps them on Phase I', () => {
     expect(academyRailForRole(true, false, 'II').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(true, false, 'II').map((item) => item.id)).not.toContain('reader')
     expect(academyRailForRole(false, true, 'II').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(false, false, 'II').map((item) => item.id)).not.toContain('reader')
     expect(academyRailForRole(true, false, 'II').map((item) => item.id)).toContain('quiz')
     expect(academyRailForRole(true, false, 'I').map((item) => item.id)).toContain('leaderboard')
+    expect(academyRailForRole(true, false, 'I').map((item) => item.id)).toContain('reader')
     expect(academyRailForRole(false, true, 'I').map((item) => item.id)).toContain('leaderboard')
     expect(academyPageForRole('leaderboard', true, false, 'II')).toBe('calendar')
+    expect(academyPageForRole('reader', true, true, 'II')).toBe('calendar')
+    expect(academyPageForRole('reader', false, false, 'II')).toBe('calendar')
+    expect(academyPageForRole('reader', true, false, 'I')).toBe('reader')
+    expect(isAcademyReaderLink('/app/reader/src-1?seg=12')).toBe(true)
+    expect(isAcademyReaderLink('/app/elo/lesson-1')).toBe(false)
+    expect(isAcademyReaderLink('/app/elo/lesson-1?resource=res-9')).toBe(false)
     expect(defaultAcademyPage(true, false, 'II')).toBe('calendar')
+  })
+
+  it('hides discussions and flashcards from students on Phase II and keeps them for admin', () => {
+    const student = academyRailForRole(false, true, 'II').map((item) => item.id)
+    const closed = academyRailForRole(false, false, 'II').map((item) => item.id)
+    const admin = academyRailForRole(true, false, 'II').map((item) => item.id)
+    expect(student).not.toContain('discussions')
+    expect(student).not.toContain('flashcards')
+    expect(closed).not.toContain('discussions')
+    expect(admin).toContain('discussions')
+    expect(admin).toContain('flashcards')
+    expect(academyRailForRole(false, true, 'I').map((item) => item.id)).toContain('discussions')
+    expect(academyPageForRole('discussions', false, true, 'II')).toBe('calendar')
+    expect(academyPageForRole('flashcards', false, true, 'II')).toBe('calendar')
+    expect(academyPageForRole('discussions', true, false, 'II')).toBe('discussions')
+    expect(academyPageForRole('flashcards', true, false, 'II')).toBe('flashcards')
+  })
+
+  it('keeps the question table off the rail and open to every role', () => {
+    expect(academyRailItems.map((item) => item.id)).not.toContain('questions')
+    expect(academyRailForRole(true).map((item) => item.id)).not.toContain('questions')
+    expect(academyPageForRole('questions', false)).toBe('questions')
+    expect(academyPageForRole('questions', false, true)).toBe('questions')
+    expect(academyPageForRole('questions', true)).toBe('questions')
+  })
+
+  it('opens question tiles to the table for every role', () => {
+    expect(questionTileOpen({ sourceId: 'src-1', lessonId: null })).toEqual({
+      page: 'questions',
+      sourceId: 'src-1',
+      lessonId: null,
+    })
+    expect(questionTileOpen({ sourceId: null, lessonId: 'les-1' })).toEqual({
+      page: 'questions',
+      sourceId: null,
+      lessonId: 'les-1',
+    })
   })
 
   it('keeps flashcards admin-only even with student access', () => {

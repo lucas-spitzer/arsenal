@@ -1,6 +1,8 @@
 import { Download, ExternalLink, MessagesSquare, Paperclip, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePhase } from '../../features/phase/phaseContext'
+import { isAdminAccess } from '../../features/auth/access'
+import { useAuth } from '../../features/auth/authContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { createThread } from '../../lib/assistantApi'
 import {
@@ -100,7 +102,9 @@ function MaterialsRow({
 
 export function ObjectivesView({ focusLessonId = null, focusResourceId = null, onOpen }: ObjectivesViewProps) {
   const { activeWorkspace } = useWorkspace()
+  const { approvedUser } = useAuth()
   const { phase } = usePhase()
+  const discussionsOpen = isAdminAccess(approvedUser?.role) || phase !== 'II'
   const workspaceId = activeWorkspace?.id ?? null
   const { lessons, error, hasLoaded, isLoading } = useLessons(workspaceId)
 
@@ -147,7 +151,7 @@ export function ObjectivesView({ focusLessonId = null, focusResourceId = null, o
   }
 
   const discuss = async () => {
-    if (!workspaceId || !lesson || discussingId) return
+    if (!discussionsOpen || !workspaceId || !lesson || discussingId) return
     setActionError(null)
     setDiscussingId(lesson.id)
     try {
@@ -213,15 +217,17 @@ export function ObjectivesView({ focusLessonId = null, focusResourceId = null, o
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              className="elo__discuss"
-              onClick={() => void discuss()}
-              disabled={discussingId !== null}
-            >
-              <MessagesSquare size={14} aria-hidden />
-              {discussingId === lesson.id ? 'Starting…' : 'Discuss this class'}
-            </button>
+            {discussionsOpen ? (
+              <button
+                type="button"
+                className="elo__discuss"
+                onClick={() => void discuss()}
+                disabled={discussingId !== null}
+              >
+                <MessagesSquare size={14} aria-hidden />
+                {discussingId === lesson.id ? 'Starting…' : 'Discuss this class'}
+              </button>
+            ) : null}
           </header>
           <div className="elo__class-body" id={`elo-class-body-${lesson.id}`}>
             <section className="elo__materials" aria-label={`${lesson.title} materials`}>

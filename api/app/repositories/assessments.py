@@ -86,6 +86,31 @@ class AssessmentRepository:
             },
         )
 
+    async def update_quiz(
+        self,
+        quiz_id: str,
+        workspace_id: str,
+        changes: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        rows = await self.db.update(
+            "quizzes",
+            filters={
+                "id": f"eq.{quiz_id}",
+                "workspace_id": f"eq.{workspace_id}",
+            },
+            payload=changes,
+        )
+        return rows[0] if rows else None
+
+    async def delete_quiz(self, quiz_id: str, workspace_id: str) -> None:
+        await self.db.delete(
+            "quizzes",
+            filters={
+                "id": f"eq.{quiz_id}",
+                "workspace_id": f"eq.{workspace_id}",
+            },
+        )
+
     async def list_scenarios(
         self,
         workspace_id: str,

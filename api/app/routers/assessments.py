@@ -5,15 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.config import Settings, get_settings
 from app.access import can_read_flashcards, can_read_library, is_admin
-from app.dependencies.auth import require_approved_user
-from app.dependencies.phase import read_phase
-from app.phase import Phase
+from app.dependencies.auth import require_admin, require_approved_user
 from app.dependencies.phase import read_phase
 from app.phase import Phase
 from app.dependencies.services import (
     get_artifact_repository,
     get_assessment_repository,
     get_knowledge_project_repository,
+    get_quiz_authoring_service,
     get_source_repository,
     get_supabase_storage_client,
     get_wiki_entry_repository,
@@ -25,6 +24,7 @@ from app.models.artifact import ArtifactResponse
 from app.models.assessment import (
     FlashcardResponse,
     QuizResponse,
+    QuizUpdate,
     ScenarioResponse,
 )
 from app.models.auth import CurrentUser
@@ -33,6 +33,7 @@ from app.models.library import LibraryCatalogResponse
 from app.models.source import SourceResponse
 from app.models.wiki_entry import WikiEntryResponse, redact_elo_definitions
 from app.models.workspace import WorkspaceResponse
+from app.qngen.quiz_authoring import QuizAuthoringError, QuizAuthoringService, QuizNotFoundError
 from app.repositories.artifacts import ArtifactRepository
 from app.repositories.assessments import AssessmentRepository
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
@@ -340,6 +341,38 @@ async def get_quiz(
 
     signed = await with_signed_visuals([row], storage, settings)
     return QuizResponse.model_validate(signed[0])
+
+
+@router.patch("/quizzes/{quiz_id}", response_model=QuizResponse)
+async def update_quiz(
+    quiz_id: str,
+    payload: QuizUpdate,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+    authoring: Annotated[QuizAuthoringService, Depends(get_quiz_authoring_service)],
+    storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> QuizResponse:
+    try:
+        row = await authoring.update_for_owner(quiz_id, user.id, payload.model_dump())
+    except QuizNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except QuizAuthoringError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    signed = await with_signed_visuals([row], storage, settings)
+    return QuizResponse.model_validate(signed[0])
+
+
+@router.delete("/quizzes/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_quiz(
+    quiz_id: str,
+    user: Annotated[CurrentUser, Depends(require_admin)],
+    authoring: Annotated[QuizAuthoringService, Depends(get_quiz_authoring_service)],
+) -> None:
+    try:
+        await authoring.delete_for_owner(quiz_id, user.id)
+    except QuizNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get(

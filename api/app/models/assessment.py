@@ -3,7 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.models.knowledge import AssessmentVisualResponse
+from app.models.knowledge import AnswerPoolPayload, AssessmentVisualResponse
 
 
 class FlashcardResponse(BaseModel):
@@ -48,6 +48,16 @@ class QuizResponse(BaseModel):
     origin: dict[str, Any]
     visual: AssessmentVisualResponse | None = None
     created_at: datetime
+
+
+class QuizUpdate(BaseModel):
+    question: str
+    format: str
+    answer_pool: AnswerPoolPayload | None = None
+    evaluation_criteria: list[str] = Field(default_factory=list)
+    explanation: str | None = None
+    difficulty: str = "medium"
+    bloom_level: str | None = None
 
 
 class ScenarioResponse(BaseModel):

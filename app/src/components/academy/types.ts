@@ -16,6 +16,7 @@ export type AcademyPage =
   | 'library'
   | 'reader'
   | 'wiki'
+  | 'questions'
   | 'flashcards'
   | 'quiz'
   | 'scenarios'
@@ -41,6 +42,14 @@ export type AcademyScope = {
 }
 
 export const emptyAcademyScope: AcademyScope = { sourceId: null, targetId: null, projectId: null, threadId: null }
+
+/** Library question tile. Every role opens the question table for that book or class. */
+export function questionTileOpen(item: {
+  sourceId: string | null
+  lessonId?: string | null
+}): { page: 'questions'; sourceId: string | null; lessonId: string | null } {
+  return { page: 'questions', sourceId: item.sourceId, lessonId: item.lessonId ?? null }
+}
 
 /** Quiz launch state from a scope: a class or book opens Subject Exam on it. */
 export function quizLaunchFromScope(scope: Pick<AcademyScope, 'sourceId' | 'lessonId'>): {
@@ -89,8 +98,21 @@ export function academyRailForRole(isAdmin: boolean, studentAccess = false, phas
         if (challengeAcademyPages.has(item.id)) return studentAccess
         return true
       })
-  if (phase === 'II') return items.filter((item) => item.id !== 'leaderboard')
+  if (phase === 'II') {
+    return items.filter((item) => {
+      if (item.id === 'leaderboard' || item.id === 'reader') return false
+      // Students and observers share non-admin Academy access.
+      if (!isAdmin && (item.id === 'discussions' || item.id === 'flashcards')) return false
+      return true
+    })
+  }
   return items
+}
+
+/** Reader deep links are `/app/reader/:sourceId`. Lesson links stay on `/app/elo`. */
+export function isAcademyReaderLink(link: string): boolean {
+  const path = link.split(/[?#]/, 1)[0] ?? ''
+  return path === '/app/reader' || path.startsWith('/app/reader/')
 }
 
 export function academyPageForRole(
@@ -99,7 +121,8 @@ export function academyPageForRole(
   studentAccess = false,
   phase: Phase = 'I',
 ): AcademyPage {
-  if (phase === 'II' && page === 'leaderboard') return 'calendar'
+  if (phase === 'II' && (page === 'leaderboard' || page === 'reader')) return 'calendar'
+  if (phase === 'II' && !isAdmin && (page === 'discussions' || page === 'flashcards')) return 'calendar'
   if (isAdmin) return page
   if (alwaysAdminAcademyPages.has(page)) return defaultAcademyPage(false, studentAccess, phase)
   if (challengeAcademyPages.has(page) && !studentAccess) return defaultAcademyPage(false, false, phase)
