@@ -159,7 +159,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: var(--space-7) clamp(var(--space-5), 4vw, var(--space-8));
+  padding: var(--space-5) clamp(var(--space-5), 4vw, var(--space-8)) var(--space-7);
 }
 
 /* ---- reader (reader-recommendations.md) ----------------------------------- */
@@ -181,7 +181,7 @@
   flex-direction: column;
   max-width: none;
   margin: 0;
-  padding: var(--space-6);
+  padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
 .reader {
@@ -1169,14 +1169,31 @@
 
 .reader__speed-select {
   appearance: none;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--read-line);
-  background: var(--read-chrome);
-  color: var(--read-ink);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
+  height: 36px;
+  margin: 0;
+  padding: 0 22px 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23818283' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--text-primary);
+  color-scheme: light;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
   cursor: pointer;
+}
+
+.reader__speed-select:hover {
+  border-color: rgba(132, 117, 78, 0.6);
+}
+
+.reader__speed-select:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.reader__speed-select option {
+  background: #fff;
+  color: #000;
 }
 
 .reader__speed-warn {
@@ -2179,7 +2196,7 @@
 @media (max-width: 720px) {
   .academy__main,
   .as-console--academy .academy--integrated .academy__main {
-    padding: var(--space-5) var(--space-4);
+    padding: var(--space-4) var(--space-4) var(--space-5);
   }
 
   .academy__topbar {
@@ -2284,28 +2301,57 @@
 .lib__select {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   height: 36px;
+  padding: 0 10px 0 14px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  font-size: 0.85rem;
-  color: var(--text-secondary);
+  border-radius: 8px;
   background: #fff;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.lib__select:hover {
+  border-color: rgba(132, 117, 78, 0.6);
+}
+
+.lib__select:focus-within {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
 }
 
 .lib__select-label {
-  font-weight: 700;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-gold);
 }
 
 .lib__select select {
+  appearance: none;
+  margin: 0;
+  padding: 0 18px 0 0;
   border: 0;
   outline: 0;
-  background: transparent;
-  font-family: var(--font-body);
-  font-size: 0.9rem;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23818283' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right center;
   color: var(--text-primary);
+  color-scheme: light;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
   max-width: 200px;
+  cursor: pointer;
+}
+
+.lib__select select:focus {
+  outline: none;
+}
+
+.lib__select select option {
+  background: #fff;
+  color: #000;
 }
 
 .lib__chips {
@@ -3266,8 +3312,6 @@
 
 .lib__select--wide {
   width: 100%;
-  height: 44px;
-  justify-content: center;
 }
 
 .lib__select--wide select {
@@ -4646,7 +4690,6 @@
 
 .academy-wiki__input:focus-visible,
 .academy-wiki__textarea:focus-visible,
-.academy-wiki__select select:focus-visible,
 .academy-wiki__select input:focus-visible {
   outline: 3px solid var(--color-gold);
   outline-offset: 2px;
@@ -4655,18 +4698,35 @@
 .academy-wiki__select {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 var(--space-2) 0 var(--space-3);
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px 0 14px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--color-white);
+  border-radius: 8px;
+  background: #fff;
   color: var(--text-secondary);
-  font-size: 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.academy-wiki__select:hover {
+  border-color: rgba(132, 117, 78, 0.6);
+}
+
+.academy-wiki__select:focus-within {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.academy-wiki__select:has(input:focus-visible) {
+  outline: none;
 }
 
 .academy-wiki__select span {
-  font-weight: 700;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-gold);
 }
 
 .academy-wiki__select select,
@@ -4676,7 +4736,27 @@
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-body);
-  font-size: 0.95rem;
+  font-size: 0.8rem;
+}
+
+.academy-wiki__select select {
+  appearance: none;
+  margin: 0;
+  padding: 0 18px 0 0;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23818283' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right center;
+  color-scheme: light;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.academy-wiki__select select:focus {
+  outline: none;
+}
+
+.academy-wiki__select select option {
+  background: #fff;
+  color: #000;
 }
 
 .academy-wiki__select input {

@@ -498,12 +498,22 @@ button.dsn-page__section:hover { background: rgba(132, 117, 78, 0.08); }
 .kproj-setup .dsn-hint { margin: 0; }
 .kproj-select {
   appearance: none;
-  padding-right: 44px;
-  background-color: #0a1b25;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
+  padding-right: 34px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background-color: #0e2330;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%239fb2bb' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 16px center;
+  background-position: right 12px center;
   background-size: 12px 8px;
+  color: #fff;
+  color-scheme: dark;
+  font-family: var(--as-plex);
+  font-size: 0.8rem;
+}
+.kproj-select:hover { border-color: rgba(132, 117, 78, 0.6); }
+.kproj-select option {
+  background: #0e2330;
+  color: #fff;
 }
 .kproj-file { display: flex; align-items: center; gap: 12px; }
 .kproj-file__name { color: #d6e0e4; font-size: 0.86rem; }

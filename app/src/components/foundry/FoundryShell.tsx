@@ -239,11 +239,9 @@ export function FoundryShell() {
       )}
 
       <div className="as-console__main">
-        {!isAcademy && (
-          <div className="as-console__phasebar">
-            <PhaseSelect />
-          </div>
-        )}
+        <div className={`as-console__phasebar${isAcademy ? ' as-console__phasebar--light' : ''}`}>
+          <PhaseSelect />
+        </div>
         {isAcademy ? (
           <AcademyContent
             page={activeAcademyPage}
