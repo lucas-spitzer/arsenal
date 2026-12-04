@@ -82,6 +82,11 @@ class PracticeAnswerRequest(BaseModel):
     response: str | None = None
 
 
+class QuestionProgressCount(BaseModel):
+    quiz_id: str
+    correct_count: int
+
+
 class AtlasMeResponse(BaseModel):
     lifetime_ap: int
     concepts_mastered: int

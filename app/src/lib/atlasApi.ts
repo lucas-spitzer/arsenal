@@ -189,6 +189,15 @@ export async function getAtlasAccess(workspaceId: string): Promise<AtlasAccess> 
   return apiRequest<AtlasAccess>(`/workspaces/${workspaceId}/atlas/access`)
 }
 
+export interface QuestionProgressCount {
+  quiz_id: string
+  correct_count: number
+}
+
+export async function listQuestionProgress(workspaceId: string): Promise<QuestionProgressCount[]> {
+  return apiRequest<QuestionProgressCount[]>(`/workspaces/${workspaceId}/atlas/progress`)
+}
+
 export async function getAtlasMe(workspaceId: string): Promise<AtlasMe> {
   return apiRequest<AtlasMe>(`/workspaces/${workspaceId}/atlas/me`)
 }

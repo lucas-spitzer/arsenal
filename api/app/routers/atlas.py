@@ -24,6 +24,7 @@ from app.models.atlas import (
     LeaderboardResponse,
     PlatoonDashboardResponse,
     PracticeAnswerRequest,
+    QuestionProgressCount,
 )
 from app.models.auth import CurrentUser
 from app.models.workspace import WorkspaceResponse
@@ -139,6 +140,15 @@ async def atlas_access(
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> AtlasAccessResponse:
     return await atlas.access_status(workspace_id=workspace.id)
+
+
+@router.get("/progress", response_model=list[QuestionProgressCount])
+async def my_progress(
+    workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
+    user: Annotated[CurrentUser, Depends(require_approved_user)],
+    atlas: Annotated[AtlasService, Depends(get_atlas_service)],
+) -> list[QuestionProgressCount]:
+    return await atlas.list_my_progress(user=user, workspace_id=workspace.id)
 
 
 @router.get("/me", response_model=AtlasMeResponse)

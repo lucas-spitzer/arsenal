@@ -1,10 +1,11 @@
-import { Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Check, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import { emptyPool, hasPool, type AnswerPool } from '../../lib/answerPool'
+import { listQuestionProgress } from '../../lib/atlasApi'
 import { useLessons } from '../../lib/useLessons'
 import {
   questionSubjectOptions,
@@ -36,6 +37,8 @@ const BLOOM_LEVELS = [
 const DIFFICULTIES = ['easy', 'medium', 'hard'] as const
 const SHORT_ANSWER = 'short_answer'
 const TRUE_FALSE = 'true_false_correction'
+/** Atlas marks a question mastered on the fifth correct answer. */
+const MASTERY_CORRECT = 5
 
 type QuestionFormat = (typeof FORMATS)[number]['value']
 type Difficulty = (typeof DIFFICULTIES)[number]
@@ -236,14 +239,31 @@ function PoolEditor({
   )
 }
 
+function QuestionProgress({ correct }: { correct: number }) {
+  const mastered = correct >= MASTERY_CORRECT
+  return (
+    <span className="academy-wiki__progress-value">
+      {correct} correct
+      {mastered ? (
+        <span className="academy-wiki__mastery" title="Mastered">
+          <Check size={12} strokeWidth={3} aria-hidden="true" />
+          <span className="sr-only">Mastered</span>
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
 function QuestionRow({
   quiz,
+  correctCount,
   canEdit,
   onPractice,
   onChanged,
   onEditingChange,
 }: {
   quiz: Quiz
+  correctCount: number
   canEdit: boolean
   onPractice: (quiz: Quiz) => void
   onChanged: () => Promise<void>
@@ -316,7 +336,7 @@ function QuestionRow({
   if (isEditing) {
     return (
       <tr className="academy-wiki__row academy-wiki__row--edit">
-        <td colSpan={4}>
+        <td colSpan={5}>
           <div className="academy-wiki__edit">
             <textarea
               className="academy-wiki__textarea academy-wiki__textarea--definition"
@@ -421,6 +441,9 @@ function QuestionRow({
       <td className="academy-wiki__kind">
         <span className="academy-wiki__pill">{formatLabel(quiz)}</span>
       </td>
+      <td className="academy-wiki__progress">
+        <QuestionProgress correct={correctCount} />
+      </td>
       <td className="academy-wiki__row-actions">
         <div className="academy-wiki__actions">
           <button type="button" className="anl__practice" onClick={() => onPractice(quiz)}>
@@ -458,6 +481,27 @@ export function AcademyQuestions() {
   const [isEditing, setIsEditing] = useState(false)
   const [practicing, setPracticing] = useState<Quiz | null>(null)
   const [subject, setSubject] = useState<QuestionSubjectKey>('all')
+  const [correctByQuiz, setCorrectByQuiz] = useState<Record<string, number>>({})
+  const [progressNonce, setProgressNonce] = useState(0)
+  const workspaceId = activeWorkspace?.id ?? null
+
+  useEffect(() => {
+    if (!workspaceId) return
+    let cancelled = false
+    listQuestionProgress(workspaceId)
+      .then((rows) => {
+        if (cancelled) return
+        const counts: Record<string, number> = {}
+        for (const row of rows) counts[row.quiz_id] = row.correct_count
+        setCorrectByQuiz(counts)
+      })
+      .catch(() => {
+        // Keep the last counts. A failed refresh should not blank the column.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId, progressNonce])
 
   const subjects = useMemo(
     () =>
@@ -504,7 +548,10 @@ export function AcademyQuestions() {
           quiz={practicing}
           stem={practicing.question}
           subjectName="Questions"
-          onBack={() => setPracticing(null)}
+          onBack={() => {
+            setPracticing(null)
+            setProgressNonce((value) => value + 1)
+          }}
         />
       ) : (
         <>
@@ -579,6 +626,7 @@ export function AcademyQuestions() {
                       <th>Question</th>
                       <th>Answer</th>
                       <th>Type</th>
+                      <th>Progress</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -587,6 +635,7 @@ export function AcademyQuestions() {
                       <QuestionRow
                         key={quiz.id}
                         quiz={quiz}
+                        correctCount={correctByQuiz[quiz.id] ?? 0}
                         canEdit={canEdit}
                         onPractice={setPracticing}
                         onChanged={refresh}

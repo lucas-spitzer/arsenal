@@ -34,6 +34,7 @@ from app.models.atlas import (
     PlatoonDashboardResponse,
     PointsAwarded,
     PracticeAnswerRequest,
+    QuestionProgressCount,
     SubjectBreakdown,
 )
 from app.services.openai_client import OpenAIClient
@@ -465,6 +466,14 @@ class AtlasService:
             ends_at=competition["ends_at"],
             finalized=bool(competition.get("finalized_at")),
         )
+
+    async def list_my_progress(self, *, user: CurrentUser, workspace_id: str) -> list[QuestionProgressCount]:
+        """Correct counts for the signed-in person. The questions table reads this."""
+        rows = await self.atlas.list_progress_for_user(workspace_id, user.id)
+        return [
+            QuestionProgressCount(quiz_id=str(row["quiz_id"]), correct_count=int(row.get("correct_count") or 0))
+            for row in rows
+        ]
 
     async def me(self, *, user: CurrentUser, workspace_id: str) -> AtlasMeResponse:
         competition = await self.ensure_access(user, workspace_id)

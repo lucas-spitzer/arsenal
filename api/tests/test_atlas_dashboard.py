@@ -284,6 +284,23 @@ def test_student_cannot_open_the_platoon_dashboard() -> None:
     assert caught.value.status_code == 403
 
 
+def test_my_progress_returns_each_question_correct_count() -> None:
+    service, atlas = _service()
+
+    async def rows(workspace_id: str, user_id: str) -> list[dict[str, Any]]:
+        assert workspace_id == "ws-1"
+        assert user_id == "student-1"
+        return [
+            {"quiz_id": "q-1", "correct_count": 5},
+            {"quiz_id": "q-2", "correct_count": 0},
+        ]
+
+    atlas.list_progress_for_user = rows  # type: ignore[method-assign]
+    student = CurrentUser(id="student-1", email="s@example.com", role="student")
+    result = asyncio.run(service.list_my_progress(user=student, workspace_id="ws-1"))
+    assert [(row.quiz_id, row.correct_count) for row in result] == [("q-1", 5), ("q-2", 0)]
+
+
 def test_unknown_timezone_falls_back_to_utc() -> None:
     now = datetime(2026, 11, 25, 16, 0, tzinfo=UTC)
     rows = daily_activity(answers=[], events=[], quizzes=QUIZZES, scope=None, tz="Mars/Base", now=now, days=1)
