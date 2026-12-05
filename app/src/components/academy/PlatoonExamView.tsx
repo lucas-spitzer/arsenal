@@ -162,7 +162,7 @@ export function PlatoonExamView({
         </section>
         <section>
           <h2 className="anl__label">Felt most prepared for</h2>
-          <p className="anl__note">Same scale. A full bar is all 50 Marines.</p>
+          <p className="anl__note">Same scale and rules apply. A full bar is all 50 Marines.</p>
           <CountBars rows={PREPARED_FOR} tone="ready" />
         </section>
       </div>
