@@ -59,15 +59,15 @@ export const PREPARED_FOR: { label: string; count: number }[] = [
 ]
 
 export const RESOURCE_POINTS: string[] = [
-  'Practice questions that match the exam. People asked for more than ten items in a topic, wrong answers that differ by a word, and the same idea asked another way so the pattern is not memorizable.',
-  'A staff study guide that says what will be on the exam, including the short classes, and points at the publication or the ELO.',
-  'Flashcards for terms, and more time with the Arsenal notes and quizzes that are already up.',
+  'Practice questions that match the exam. Marines asked for more than ten items in a topic, wrong answers that resemble plausible answers, and questions that do not have a memorizable format.',
+  'Ensure all classes are covered in the study material. Law of War was not present and 32 Marines struggled with it.',
+  'MCDP 1 Warfighting was a hot topic, 19 Marines struggled with MCDP 1 and 29 felt ready for it.',
 ]
 
 export const NOTE_POINTS: string[] = [
+  'A few Marines asked for a class or resources on how to use Arsenal before the next exam.',
+  'Flashcards for terms, and more time with the Arsenal notes and quizzes that are already up.',
   'Arsenal itself got praise. The friction is the same question coming back after it should be mastered, and no way to open one question on purpose.',
-  'The guide and the bank need to follow the H5Ps, the lecture, and the ELOs. Several people studied the wrong weight, especially Law of War against MCDP 1.',
-  'Land navigation needs prac-app style questions. One person also asked for a class on how to use Arsenal before the next exam.',
 ]
 
 const RANK_TOKENS = new Set(['2ndlt', '2nd', 'lt', '1st', '1', 'capt', '2lt', 'cpl', 'sgt'])

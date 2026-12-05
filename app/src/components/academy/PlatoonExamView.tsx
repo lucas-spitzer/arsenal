@@ -144,12 +144,12 @@ export function PlatoonExamView({
       <div className="pex__pair">
         <section>
           <h2 className="anl__label">Preparedness</h2>
-          <p className="anl__note">How prepared people felt walking into Written Exam I. {PREPAREDNESS.reduce((sum, slice) => sum + slice.count, 0)} responses.</p>
+          <p className="anl__note">How prepared people felt walking into Written Exam I.</p>
           <PieChart slices={PREPAREDNESS} label="Preparedness for the Phase I exam" />
         </section>
         <section>
           <h2 className="anl__label">Time spent studying</h2>
-          <p className="anl__note">Hours reported for Exam I.</p>
+          <p className="anl__note">Study hours reported for Exam I.</p>
           <PieChart slices={STUDY_HOURS} label="Hours spent studying for Exam I" />
         </section>
       </div>
@@ -169,7 +169,7 @@ export function PlatoonExamView({
 
       <div className="pex__pair">
         <Points title="Resources for the next exam" points={RESOURCE_POINTS} />
-        <Points title="Notes for academic reps" points={NOTE_POINTS} />
+        <Points title="Notes on Arsenal" points={NOTE_POINTS} />
       </div>
 
       <section className="pex__board">
