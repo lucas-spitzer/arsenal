@@ -175,7 +175,7 @@ export function PlatoonExamView({
       <section className="pex__board">
         <h2 className="anl__label">Atlas Points</h2>
         <p className="anl__note">
-          Plain rows need no extra help. The darker maroon row scored below 70% on Exam I. The lighter maroon row scored above 70% and is still on SSAP.
+          Plain rows need no extra help. The darker maroon row scored below 70% on Exam I. The lighter maroon row scored above 70% and are still in SSAP.
         </p>
         {board}
       </section>
