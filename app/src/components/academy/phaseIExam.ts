@@ -60,7 +60,7 @@ export const PREPARED_FOR: { label: string; count: number }[] = [
 
 export const RESOURCE_POINTS: string[] = [
   'Practice questions that match the exam. Marines asked for more than ten items in a topic, wrong answers that resemble plausible answers, and questions that do not have a memorizable format.',
-  'Ensure all classes are covered in the study material. Law of War was not present and 32 Marines struggled with it.',
+  'Ensure all classes are covered in the study material. Law of War was not present in our study guide and 32 Marines struggled with it.',
   'MCDP 1 Warfighting was a hot topic, 19 Marines struggled with MCDP 1 and 29 felt ready for it.',
 ]
 
