@@ -130,7 +130,13 @@ export function PlatoonExamView({
                 <td>{entry.rank}</td>
                 <td>{entry.name}</td>
                 <td>{entry.lifetime_ap}</td>
-                <td>{standing.score ?? '—'}</td>
+                <td>
+                  {standing.score ? (
+                    <span className={`pex__exam-chip pex__exam-chip--${standing.band}`}>{standing.score}</span>
+                  ) : (
+                    '—'
+                  )}
+                </td>
               </tr>
             )
           })}
@@ -175,7 +181,7 @@ export function PlatoonExamView({
       <section className="pex__board">
         <h2 className="anl__label">Atlas Points</h2>
         <p className="anl__note">
-          Plain rows need no extra help. The darker maroon row scored below 70% on Exam I. The lighter maroon row scored between 70-75% and are still in SSAP.
+          Plain rows need no extra help. A filled chip scored below 70% on Exam I. An outline chip scored between 70-75% and is still in SSAP.
         </p>
         {board}
       </section>

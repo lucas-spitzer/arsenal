@@ -5659,17 +5659,9 @@ article.anl__row {
 }
 
 .pex__board {
-  background: #001e2e;
-  color: #fff;
-  padding: var(--space-5);
-}
-
-.pex__board h2.anl__label {
-  color: #c4b89a;
-}
-
-.pex__board .anl__note {
-  color: #d5dde2;
+  background: transparent;
+  color: inherit;
+  padding: 0;
 }
 
 .pex__table {
@@ -5682,8 +5674,9 @@ article.anl__row {
 .pex__table td {
   padding: 8px 10px;
   text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 14px;
+  color: var(--text-primary);
 }
 
 .pex__table th {
@@ -5691,17 +5684,45 @@ article.anl__row {
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #c4b89a;
+  color: var(--color-gray);
 }
 
 .pex__row--below td {
-  background: #4a1515;
-  color: #fff;
+  background: #f6ecec;
 }
 
 .pex__row--above td {
-  background: #8d4b4b;
-  color: #fff;
+  background: #faf6f6;
+}
+
+.pex__row--below td:first-child {
+  box-shadow: inset 3px 0 0 #660000;
+}
+
+.pex__row--above td:first-child {
+  box-shadow: inset 3px 0 0 #940000;
+}
+
+.pex__exam-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pex__exam-chip--below {
+  background: #efe0e0;
+  color: #660000;
+}
+
+.pex__exam-chip--above {
+  background: transparent;
+  color: #940000;
+  border: 1px solid #d4b4b4;
 }
 
 @media (max-width: 800px) {

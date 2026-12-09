@@ -19,7 +19,6 @@ import { signOut } from '../../features/auth/authService'
 import { useAuth } from '../../features/auth/authContext'
 import { useAcademyMobile } from '../../hooks/useAcademyMobile'
 import { FoundryDesign } from './design/FoundryDesign'
-import { FoundryChallenge } from './FoundryChallenge'
 import { FoundryOps } from './FoundryOps'
 import { FoundryStages } from './FoundryStages'
 import { FoundrySources } from './FoundrySources'
@@ -254,7 +253,6 @@ export function FoundryShell() {
             {foundryPage === 'sources' ? <FoundrySources /> : null}
             {foundryPage === 'stages' ? <FoundryStages /> : null}
             {foundryPage === 'design' ? <FoundryDesign /> : null}
-            {foundryPage === 'challenge' ? <FoundryChallenge /> : null}
             {foundryPage === 'workspace' ? <FoundryWorkspaces /> : null}
             {foundryPage === 'settings' ? <FoundryStageSettings /> : null}
           </>
