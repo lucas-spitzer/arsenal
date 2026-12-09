@@ -77,7 +77,7 @@ export function DiscussionsView({
     newestSourceGroup(sourceGroups)
   const batch = sourceGroup
     ? (sourceGroup.sections.find((section) => section.key === pickedBatchKey) ??
-      sourceGroup.sections[sourceGroup.sections.length - 1])
+      sourceGroup.sections[0])
     : undefined
   const prompts = batch?.prompts ?? []
 

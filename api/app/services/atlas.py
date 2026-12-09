@@ -204,9 +204,16 @@ class AtlasService:
             quizzes = [row for row in quizzes if row.get("phase", "I") == phase]
         sources = await self.sources.list_for_workspace(workspace_id, owner_id, phase=phase)
         lesson_rows = await self.lessons.list_with_children(workspace_id, phase=phase)
+        progress_rows = await self.atlas.list_progress_for_user(workspace_id, user.id)
+        progress_by_quiz = {str(row["quiz_id"]): row for row in progress_rows}
         try:
             if payload.exam_type == "full_practice":
-                questions, snapshot = assemble_full_practice(quizzes, sources, lesson_rows)
+                questions, snapshot = assemble_full_practice(
+                    quizzes,
+                    sources,
+                    lesson_rows,
+                    progress_by_quiz=progress_by_quiz,
+                )
                 subject_kind = None
                 subject_id = None
                 subject_name = None
@@ -230,6 +237,7 @@ class AtlasService:
                     subject_kind=subject_kind,
                     subject_id=subject_id,
                     subject_name=subject_name,
+                    progress_by_quiz=progress_by_quiz,
                 )
         except ExamAssemblyError as exc:
             raise AtlasError(exc.detail) from exc
