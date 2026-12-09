@@ -1,5 +1,6 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { readStoredPhase, storePhase, type Phase } from './phase'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useAuth } from '../auth/authContext'
+import { phaseAfterLogin, storePhase, type Phase } from './phase'
 
 interface PhaseContextValue {
   phase: Phase
@@ -9,7 +10,25 @@ interface PhaseContextValue {
 const PhaseContext = createContext<PhaseContextValue | undefined>(undefined)
 
 export function PhaseProvider({ children }: { children: ReactNode }) {
-  const [phase, setPhaseState] = useState<Phase>(readStoredPhase)
+  const { approvedUser } = useAuth()
+  const [phase, setPhaseState] = useState<Phase>(() => {
+    const next = phaseAfterLogin(approvedUser?.role)
+    if (next === 'II' && approvedUser?.role === 'observer') storePhase('II')
+    return next
+  })
+  const orientedRoleRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const role = approvedUser?.role ?? null
+    if (role !== 'observer') {
+      orientedRoleRef.current = role
+      return
+    }
+    if (orientedRoleRef.current === 'observer') return
+    orientedRoleRef.current = 'observer'
+    storePhase('II')
+    setPhaseState('II')
+  }, [approvedUser?.role])
 
   const value = useMemo<PhaseContextValue>(
     () => ({

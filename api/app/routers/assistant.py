@@ -2,7 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.access import is_admin
+from app.access import is_admin, is_platoon_workspace
 from app.dependencies.auth import require_approved_user
 from app.dependencies.phase import read_phase
 from app.phase import Phase, with_phase
@@ -123,7 +123,12 @@ async def create_discussion_thread(
         wiki_entry_id = request.wiki_entry_id
         opener = check.question
 
-    submode: DiscussionSubmode = request.submode if is_admin(user) else "tbs"
+    # Platoon workspace discussions stay on TBS for every role, including Academics.
+    submode: DiscussionSubmode = (
+        request.submode
+        if is_admin(user) and not is_platoon_workspace(workspace.name)
+        else "tbs"
+    )
     row = await threads.create_thread(
         with_phase(
             {
@@ -216,6 +221,11 @@ async def update_discussion_thread(
     if request.title is not None and short_thread_title(request.title):
         payload["title"] = short_thread_title(request.title)
     if request.submode is not None:
+        if is_platoon_workspace(workspace.name):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="The Basic School discussions always use TBS.",
+            )
         if not is_admin(user):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -283,7 +293,11 @@ async def send_discussion_message(
 
     chat_request = AssistantChatRequest(
         mode="discussion",
-        submode=thread["submode"] if is_admin(user) else "tbs",
+        submode=(
+            thread["submode"]
+            if is_admin(user) and not is_platoon_workspace(workspace.name)
+            else "tbs"
+        ),
         source_ids=[thread["source_id"]] if thread.get("source_id") else None,
         lesson_ids=[thread["lesson_id"]] if thread.get("lesson_id") else None,
         messages=[

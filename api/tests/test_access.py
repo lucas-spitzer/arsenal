@@ -9,6 +9,7 @@ from app.access import (
     counts_on_leaderboard,
     is_admin,
     is_platoon_reader,
+    is_platoon_workspace,
     normalize_access_role,
 )
 from app.dependencies.auth import require_admin
@@ -25,6 +26,13 @@ def test_owner_role_maps_to_admin() -> None:
 def test_unknown_role_is_rejected() -> None:
     with pytest.raises(ValueError):
         normalize_access_role("viewer")
+
+
+def test_platoon_workspace_name_is_matched_case_insensitively() -> None:
+    assert is_platoon_workspace("The Basic School") is True
+    assert is_platoon_workspace(" the basic school ") is True
+    assert is_platoon_workspace("Personal notes") is False
+    assert is_platoon_workspace(None) is False
 
 
 def test_student_reads_the_platoon_library() -> None:

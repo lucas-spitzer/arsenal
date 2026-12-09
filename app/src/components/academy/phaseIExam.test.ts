@@ -18,11 +18,11 @@ describe('phase I exam review', () => {
   })
 
   it('marks SSAP names and leaves the rest alone', () => {
-    expect(examStanding('2ndLt Black')).toEqual({ band: 'below', score: '65%' })
-    expect(examStanding('2ndLt Wakefield-Carl')).toEqual({ band: 'below', score: '68.5%' })
-    expect(examStanding('1 Lt FAGHA JOEL')).toEqual({ band: 'below', score: '39.4%' })
-    expect(examStanding('2ndLt Velasquez-Perez')).toEqual({ band: 'above', score: 'Above 70%' })
-    expect(examStanding('2ndLT Moyer')).toEqual({ band: 'above', score: 'Above 70%' })
+    expect(examStanding('2ndLt Black')).toEqual({ band: 'below', score: 'Below 70%' })
+    expect(examStanding('2ndLt Wakefield-Carl')).toEqual({ band: 'below', score: 'Below 70%' })
+    expect(examStanding('1 Lt FAGHA JOEL')).toEqual({ band: 'below', score: 'Below 70%' })
+    expect(examStanding('2ndLt Velasquez-Perez')).toEqual({ band: 'above', score: 'Between 70-75%' })
+    expect(examStanding('2ndLT Moyer')).toEqual({ band: 'above', score: 'Between 70-75%' })
     expect(examStanding('2ndLt Spitzer')).toEqual({ band: 'none', score: null })
     expect(rosterKey('2ndLt Santos')).toBe('santos')
   })

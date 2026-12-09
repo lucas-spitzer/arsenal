@@ -1,6 +1,6 @@
 import { MessageCircle, MessagesSquare, Plus, Send, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { isAdminAccess } from '../../features/auth/access'
+import { isAdminAccess, isPlatoonWorkspace } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -54,7 +54,9 @@ export function DiscussionsView({
   const { approvedUser } = useAuth()
   const { activeWorkspace } = useWorkspace()
   const { phase } = usePhase()
-  const canChooseStyle = isAdminAccess(approvedUser?.role)
+  // The Basic School always runs TBS discussions. Style tabs stay off for every role.
+  const canChooseStyle =
+    isAdminAccess(approvedUser?.role) && !isPlatoonWorkspace(activeWorkspace?.name)
   const { wikiEntries, sources: workspaceSources } = useWorkspaceData()
   const { sources } = useOutputs()
   const { fullscreen, toggle } = useStudyFullscreen()

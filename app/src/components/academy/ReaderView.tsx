@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   Bookmark,
   BookmarkCheck,
   ChevronLeft,
@@ -12,7 +11,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Volume2,
   X,
 } from 'lucide-react'
 import {
@@ -90,10 +88,6 @@ const SWIPE_MIN_PX = 56
 // Simulated narration cadence, used when no synthesized audio exists yet.
 // Base words-per-minute at 1× playback speed.
 const BASE_WPM = 165
-// Above this multiplier we warn that comprehension drops off.
-const SPEED_WARN_ABOVE = 1.5
-const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const
-
 type TocEntry = { title: string; seq: number; sections: { title: string; seq: number }[] }
 
 function formatTime(seconds: number): string {
@@ -363,8 +357,9 @@ export function ReaderView({
   const [playing, setPlaying] = useState(false)
   const [spoken, setSpoken] = useState(-1)
   const [activeSentence, setActiveSentence] = useState(-1)
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1)
-  const [audioError, setAudioError] = useState<string | null>(null)
+  // Narration UI is hidden until related audio ships; keep a fixed 1× rate for the dormant engine.
+  const speed = 1
+  const [, setAudioError] = useState<string | null>(null)
 
   const [remaining, setRemaining] = useState(SESSION_SECONDS)
   const [timerRunning, setTimerRunning] = useState(false)
@@ -1257,15 +1252,6 @@ export function ReaderView({
     }
   }, [spoken, playing, colStride, wordBlocks, chapters, chapterIndex, goToLocal, isFlipping])
 
-  const togglePlay = useCallback(() => {
-    if (!playing) setAudioError(null)
-    setPlaying((p) => {
-      const next = !p
-      if (next && spoken + 1 >= total) setSpoken(-1) // restart from top at the end
-      return next
-    })
-  }, [playing, spoken, total])
-
   const registerBlock = useCallback((seq: number, el: HTMLElement | null) => {
     if (el) blockRefs.current.set(seq, el)
     else blockRefs.current.delete(seq)
@@ -1274,18 +1260,6 @@ export function ReaderView({
   const registerMeasure = useCallback((seq: number, el: HTMLElement | null) => {
     if (el) measureRefs.current.set(seq, el)
     else measureRefs.current.delete(seq)
-  }, [])
-
-  const restartNarration = useCallback(() => {
-    setPlaying(false)
-    setSpoken(-1)
-    setActiveSentence(-1)
-    const audio = audioRef.current
-    if (audio) {
-      audio.pause()
-      audio.removeAttribute('src')
-      activeTrackIndexRef.current = -1
-    }
   }, [])
 
   // --- Fullscreen ---------------------------------------------------------
@@ -1714,52 +1688,6 @@ export function ReaderView({
       </div>
 
       <div className="reader__footer" {...(compact ? {} : chromeHover)}>
-        <div className="reader__player">
-          <button
-            type="button"
-            className="reader__turn"
-            onClick={togglePlay}
-            aria-label={playing ? 'Pause narration' : 'Play narration'}
-          >
-            {playing ? <Pause size={20} /> : <Play size={20} />}
-          </button>
-          {!compact && (
-            <>
-              <button
-                type="button"
-                className="reader__timer-btn"
-                onClick={restartNarration}
-                aria-label="Restart narration"
-                title="Restart narration"
-              >
-                <RotateCcw size={14} />
-              </button>
-              <span className="reader__timer" aria-label="Narration">
-                <Volume2 size={14} aria-hidden="true" />
-                {spoken < 0
-                  ? hasAudio
-                    ? 'Audio narration'
-                    : 'Narration'
-                  : `${Math.min(spoken + 1, total)} / ${total} words`}
-              </span>
-              <label className="reader__speed">
-                <span className="reader__speed-label">Speed</span>
-                <select
-                  className="reader__speed-select"
-                  value={speed}
-                  onChange={(e) => setSpeed(Number(e.target.value) as (typeof SPEEDS)[number])}
-                  aria-label="Narration speed"
-                >
-                  {SPEEDS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
-        </div>
         <div className="reader__pager">
           <button
             type="button"
@@ -1787,19 +1715,6 @@ export function ReaderView({
             <ChevronRight size={22} />
           </button>
         </div>
-        {!compact && speed > SPEED_WARN_ABOVE && (
-          <p className="reader__speed-warn" role="status">
-            <AlertTriangle size={14} aria-hidden="true" />
-            High speeds boost coverage but reduce retention — slow down for material you need to
-            remember.
-          </p>
-        )}
-        {(live.narrationWarning || audioError) && (
-          <p className="reader__audio-error" role="alert">
-            <AlertTriangle size={14} aria-hidden="true" />
-            {audioError ?? live.narrationWarning}
-          </p>
-        )}
       </div>
 
       {compact && controlsOpen && (
@@ -1840,38 +1755,6 @@ export function ReaderView({
                 <RotateCcw size={16} />
               </button>
             </div>
-            <div className="reader__controls-row">
-              <span>Narration</span>
-              <button
-                type="button"
-                className="reader__timer-btn"
-                onClick={restartNarration}
-                aria-label="Restart narration"
-              >
-                <RotateCcw size={16} />
-              </button>
-              <label className="reader__speed">
-                <span className="reader__speed-label">Speed</span>
-                <select
-                  className="reader__speed-select"
-                  value={speed}
-                  onChange={(e) => setSpeed(Number(e.target.value) as (typeof SPEEDS)[number])}
-                  aria-label="Narration speed"
-                >
-                  {SPEEDS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}×
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {speed > SPEED_WARN_ABOVE && (
-              <p className="reader__speed-warn" role="status">
-                <AlertTriangle size={14} aria-hidden="true" />
-                High speeds can reduce retention.
-              </p>
-            )}
           </div>
         </div>
       )}

@@ -2,7 +2,6 @@ import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
-import { usePhase } from '../../features/phase/phaseContext'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
@@ -14,7 +13,6 @@ import {
 import { sourceDisplayName } from '../../lib/sourceDisplay'
 import type { Source, WikiEntry, WikiListItem } from '../../lib/workspaceApi'
 import { StudyHead } from './StudySessionChrome'
-import { isAcademyReaderLink } from './types'
 
 const ENTRY_KINDS = ['term', 'list', 'elo', 'abbreviation', 'compare'] as const
 const IMPORTANCE_LEVELS = ['essential', 'supporting', 'contextual'] as const
@@ -203,7 +201,6 @@ function EntryRow({
   startEditing?: boolean
 }) {
   const { activeWorkspace } = useWorkspace()
-  const { phase } = usePhase()
   const { sources } = useWorkspaceData()
   const [isEditing, setIsEditing] = useState(canEdit && startEditing)
   const [label, setLabel] = useState(entry.preferred_label)
@@ -299,11 +296,7 @@ function EntryRow({
     }
   }
 
-  const storedReaderLink = entry.evidence.find((record) => record.reader_link)?.reader_link ?? null
-  const readerLink =
-    storedReaderLink && phase === 'II' && isAcademyReaderLink(storedReaderLink)
-      ? null
-      : storedReaderLink
+  const readerLink = entry.evidence.find((record) => record.reader_link)?.reader_link ?? null
   const sourceName = citedSourceName(entry.origin, sources)
   const passage = citedPassage(entry.origin)
   const showDetail = detailInDialog && entryHasDetail(entry)

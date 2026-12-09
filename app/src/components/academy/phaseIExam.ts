@@ -76,18 +76,18 @@ const BELOW_70 = new Set(['black', 'butt', 'joel', 'santos', 'wakefield'])
 const ABOVE_70 = new Set(['ford', 'freemon', 'jimenez', 'knepp', 'moyer', 'murillo', 'velasquez'])
 
 const EXAM_SCORE: Record<string, string> = {
-  black: '65%',
-  butt: '57%',
-  joel: '39.4%',
-  santos: '68%',
-  wakefield: '68.5%',
-  ford: 'Above 70%',
-  freemon: 'Above 70%',
-  jimenez: 'Above 70%',
-  knepp: 'Above 70%',
-  moyer: 'Above 70%',
-  murillo: 'Above 70%',
-  velasquez: 'Above 70%',
+  black: 'Below 70%',
+  butt: 'Below 70%',
+  joel: 'Below 70%',
+  santos: 'Below 70%',
+  wakefield: 'Below 70%',
+  ford: 'Between 70-75%',
+  freemon: 'Between 70-75%',
+  jimenez: 'Between 70-75%',
+  knepp: 'Between 70-75%',
+  moyer: 'Between 70-75%',
+  murillo: 'Between 70-75%',
+  velasquez: 'Between 70-75%',
 }
 
 export function rosterKey(name: string): string {

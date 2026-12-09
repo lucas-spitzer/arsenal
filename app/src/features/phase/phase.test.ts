@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { readStoredPhase, storePhase, withPhase } from './phase'
+import { phaseAfterLogin, readStoredPhase, storePhase, withPhase } from './phase'
 
 const memory = new Map<string, string>()
 
@@ -22,6 +22,13 @@ describe('phase choice', () => {
   it('keeps a stored Phase I choice', () => {
     storePhase('I')
     expect(readStoredPhase()).toBe('I')
+  })
+
+  it('orients observers to Phase II even when Phase I was stored', () => {
+    storePhase('I')
+    expect(phaseAfterLogin('observer')).toBe('II')
+    expect(phaseAfterLogin('student')).toBe('I')
+    expect(phaseAfterLogin('admin')).toBe('I')
   })
 
   it('adds the phase to a catalog path', () => {

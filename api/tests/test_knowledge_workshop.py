@@ -859,6 +859,7 @@ def test_json_elos_use_the_project_title_and_are_not_flashcards() -> None:
         content_type="application/json",
         content=content,
         storage=_Storage(),
+        phase="II",
     ))
 
     elos = [row for row in wiki.inserted if row["entry_kind"] == "elo"]
@@ -867,6 +868,7 @@ def test_json_elos_use_the_project_title_and_are_not_flashcards() -> None:
     assert elos[0]["origin"]["section_title"] == "Chapter 1 - Armed Forces Officer"
     assert elos[0]["origin"]["knowledge_project_id"] == "project-1"
     assert elos[0]["definition"] == "A commission is a grant of authority."
+    assert all(row["phase"] == "II" for row in wiki.inserted)
     term = next(row for row in wiki.inserted if row["preferred_label"] == "Special Trust and Confidence")
     assert term["origin"]["elo_reference"] == commission
     elo_ids = {row["id"] for row in elos}

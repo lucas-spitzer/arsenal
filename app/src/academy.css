@@ -481,7 +481,7 @@
 .reader__footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-5);
   margin-top: var(--space-4);
@@ -494,7 +494,6 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-5);
-  margin-left: auto;
 }
 
 .reader__turn {
@@ -3574,6 +3573,39 @@
   max-width: 1080px;
   width: 100%;
   margin: 0 auto;
+}
+
+/* Discussion starters fill the desktop viewport. Quiz and flashcard
+   fullscreen keep the 1080px column above. */
+.study-session__panel--fullscreen .study-session__panel-body:has(> .disc-starters) {
+  max-width: none;
+  padding-inline: clamp(var(--space-5), 3vw, var(--space-8));
+}
+
+.study-session__panel--fullscreen .disc-starters {
+  justify-content: flex-start;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-top: var(--space-2);
+}
+
+.study-session__panel--fullscreen .disc__grid {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.study-session__panel--fullscreen .disc__controls .lib__select select {
+  max-width: 420px;
+}
+
+.study-session__panel--fullscreen .disc__own {
+  width: 100%;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.study-session__panel--fullscreen .disc__field {
+  width: 100%;
 }
 
 /* Fullscreen chat (Discussions and Scenarios): the log grows to fill the

@@ -18,6 +18,12 @@ export function storePhase(phase: Phase): void {
   }
 }
 
+/** Observers land on Phase II at login so they see the current training block. */
+export function phaseAfterLogin(role: string | null | undefined, stored = readStoredPhase()): Phase {
+  if (role === 'observer') return 'II'
+  return stored
+}
+
 /** Append the selected phase to an API path. Calendar calls omit it. */
 export function withPhase(path: string, phase?: Phase | null): string {
   if (phase !== 'I' && phase !== 'II') return path

@@ -100,9 +100,9 @@ export function academyRailForRole(isAdmin: boolean, studentAccess = false, phas
       })
   if (phase === 'II') {
     return items.filter((item) => {
-      if (item.id === 'leaderboard' || item.id === 'reader') return false
-      // Students and observers share non-admin Academy access.
-      if (!isAdmin && (item.id === 'discussions' || item.id === 'flashcards')) return false
+      if (item.id === 'leaderboard') return false
+      // Flip cards stay with Academics on Phase II for students and observers.
+      if (!isAdmin && item.id === 'flashcards') return false
       return true
     })
   }
@@ -121,8 +121,8 @@ export function academyPageForRole(
   studentAccess = false,
   phase: Phase = 'I',
 ): AcademyPage {
-  if (phase === 'II' && (page === 'leaderboard' || page === 'reader')) return 'calendar'
-  if (phase === 'II' && !isAdmin && (page === 'discussions' || page === 'flashcards')) return 'calendar'
+  if (phase === 'II' && page === 'leaderboard') return 'calendar'
+  if (phase === 'II' && !isAdmin && page === 'flashcards') return 'calendar'
   if (isAdmin) return page
   if (alwaysAdminAcademyPages.has(page)) return defaultAcademyPage(false, studentAccess, phase)
   if (challengeAcademyPages.has(page) && !studentAccess) return defaultAcademyPage(false, false, phase)

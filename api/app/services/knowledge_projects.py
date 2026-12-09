@@ -493,6 +493,7 @@ class KnowledgeProjectService:
                 project_id=project_id,
                 section_title=str(project.get("title") or "").strip(),
                 notes=notes,
+                phase=str(project.get("phase") or "I"),
             )
             plans = flashcard_plan_rows(
                 project_id=project_id,
@@ -571,6 +572,7 @@ class KnowledgeProjectService:
         section_title: str,
         notes: StructuredNotes,
         lesson_id: str | None = None,
+        phase: str = "I",
     ) -> list[dict[str, Any]]:
         # Every status: slugs are unique across deprecated entries too.
         existing = await self.wiki_entries.list_for_workspace(workspace_id, limit=None)
@@ -586,8 +588,11 @@ class KnowledgeProjectService:
             candidates=candidates,
             existing_entries=existing,
         )
+        chosen_phase = phase if phase in ("I", "II") else "I"
         saved: list[dict[str, Any]] = []
         if inserts:
+            for row in inserts:
+                row["phase"] = chosen_phase
             saved.extend(await self.wiki_entries.insert_many(inserts))
         for row in updates:
             entry_id = str(row.pop("id"))
