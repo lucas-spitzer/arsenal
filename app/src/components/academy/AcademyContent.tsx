@@ -1,22 +1,33 @@
-import { useMemo } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { defaultReaderSourceId, useOutputs } from '../../lib/academyOutputs'
 import { useLibraryFocus } from '../../lib/libraryFocus'
 import { AcademyChromeProvider } from './academyChromeContext'
 import { CalendarView } from './CalendarView'
-import { DiscussionsView } from './DiscussionsView'
-import { FlashcardsView } from './FlashcardsView'
 import { LibraryView } from './LibraryView'
 import { ObjectivesView } from './ObjectivesView'
-import { AnalyticsView } from './AnalyticsView'
 import { LeaderboardView } from './LeaderboardView'
-import { QuizView } from './QuizView'
-import { ReaderView } from './ReaderView'
-import { ScenarioView } from './ScenarioView'
+import { Loader } from '../shared/Loader'
 import { AcademyQuestions } from './AcademyQuestions'
 import { AcademyWiki } from './AcademyWiki'
 import type { AcademyPage, AcademyScope } from './types'
 
+const DiscussionsView = lazy(() =>
+  import('./DiscussionsView').then((module) => ({ default: module.DiscussionsView })),
+)
+const FlashcardsView = lazy(() =>
+  import('./FlashcardsView').then((module) => ({ default: module.FlashcardsView })),
+)
+const AnalyticsView = lazy(() =>
+  import('./AnalyticsView').then((module) => ({ default: module.AnalyticsView })),
+)
+const QuizView = lazy(() => import('./QuizView').then((module) => ({ default: module.QuizView })))
+const ReaderView = lazy(() =>
+  import('./ReaderView').then((module) => ({ default: module.ReaderView })),
+)
+const ScenarioView = lazy(() =>
+  import('./ScenarioView').then((module) => ({ default: module.ScenarioView })),
+)
 type AcademyContentProps = {
   page: AcademyPage
   sourceId?: string | null
@@ -55,6 +66,7 @@ export function AcademyContent({
     <AcademyChromeProvider value={chrome}>
       <div className={`academy academy--integrated${compact ? ' academy--compact' : ''}`}>
         <div className="academy__main">
+          <Suspense fallback={<Loader label="Loading" size="sm" />}>
           {page === 'leaderboard' && <LeaderboardView />}
           {page === 'library' && <LibraryView onOpen={onOpen} />}
           {page === 'reader' && <ReaderView sourceId={readerSourceId} seg={seg} onOpen={onOpen} />}
@@ -100,6 +112,7 @@ export function AcademyContent({
               onOpen={onOpen}
             />
           )}
+          </Suspense>
         </div>
       </div>
     </AcademyChromeProvider>

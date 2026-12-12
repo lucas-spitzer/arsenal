@@ -26,6 +26,7 @@ from app.models.atlas import (
     PracticeAnswerRequest,
     QuestionProgressCount,
 )
+from app.perf import academy_timer
 from app.models.auth import CurrentUser
 from app.models.workspace import WorkspaceResponse
 from app.routers.assessments import with_signed_visuals
@@ -157,11 +158,12 @@ async def atlas_me(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> AtlasMeResponse:
-    try:
-        return await atlas.me(user=user, workspace_id=workspace.id)
-    except AtlasError as exc:
-        _raise(exc)
-        raise
+    with academy_timer("atlas_me"):
+        try:
+            return await atlas.me(user=user, workspace_id=workspace.id)
+        except AtlasError as exc:
+            _raise(exc)
+            raise
 
 
 @router.get("/dashboard", response_model=DashboardResponse)
@@ -199,11 +201,14 @@ async def leaderboard(
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> LeaderboardResponse:
     response.headers["Cache-Control"] = "no-store"
-    try:
-        return await atlas.leaderboard(user=user, workspace_id=workspace.id)
-    except AtlasError as exc:
-        _raise(exc)
-        raise
+    with academy_timer("atlas_leaderboard") as marks:
+        try:
+            board = await atlas.leaderboard(user=user, workspace_id=workspace.id)
+        except AtlasError as exc:
+            _raise(exc)
+            raise
+        marks.set(entries=len(board.entries))
+        return board
 
 
 @router.get("/competition", response_model=CompetitionSettingsResponse)

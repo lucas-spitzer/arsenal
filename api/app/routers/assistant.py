@@ -25,6 +25,7 @@ from app.models.assistant import (
     SendDiscussionMessageResponse,
     UpdateDiscussionThreadRequest,
 )
+from app.perf import academy_timer
 from app.models.auth import CurrentUser
 from app.models.workspace import WorkspaceResponse
 from app.repositories.discussions import DiscussionRepository
@@ -199,12 +200,14 @@ async def get_discussion_thread(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     threads: Annotated[DiscussionRepository, Depends(get_discussion_repository)],
 ) -> DiscussionThreadDetailResponse:
-    thread = await _require_thread(threads, thread_id, workspace.id, user.id)
-    rows = await threads.list_messages(thread_id)
-    return DiscussionThreadDetailResponse(
-        **_thread_row(thread),
-        messages=[_message_model(row) for row in rows],
-    )
+    with academy_timer("discussion_thread") as marks:
+        thread = await _require_thread(threads, thread_id, workspace.id, user.id)
+        rows = await threads.list_messages(thread_id)
+        marks.set(messages=len(rows))
+        return DiscussionThreadDetailResponse(
+            **_thread_row(thread),
+            messages=[_message_model(row) for row in rows],
+        )
 
 
 @router.patch("/threads/{thread_id}", response_model=DiscussionThreadResponse)

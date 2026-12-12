@@ -34,6 +34,36 @@ export interface DocumentChapter {
 
 type ListOptions = { signal?: AbortSignal }
 
+const READER_PAGE_CONCURRENCY = 3
+
+// First page, then up to three further pages at once. A short page ends the read.
+async function collectPages<T>(
+  pageSize: number,
+  fetchPage: (offset: number) => Promise<T[]>,
+): Promise<T[]> {
+  const first = await fetchPage(0)
+  if (first.length < pageSize) return first
+  const rows = [...first]
+  let offset = pageSize
+  for (;;) {
+    const offsets = Array.from(
+      { length: READER_PAGE_CONCURRENCY },
+      (_, index) => offset + index * pageSize,
+    )
+    const pages = await Promise.all(offsets.map((value) => fetchPage(value)))
+    let filled = true
+    for (const page of pages) {
+      rows.push(...page)
+      if (page.length < pageSize) {
+        filled = false
+        break
+      }
+    }
+    if (!filled) return rows
+    offset += READER_PAGE_CONCURRENCY * pageSize
+  }
+}
+
 // Fetch every segment for a source, paging past the endpoint's 1000-row cap.
 export async function listAllSourceSegments(
   workspaceId: string,
@@ -41,15 +71,12 @@ export async function listAllSourceSegments(
   options: ListOptions = {},
 ): Promise<NdrSegment[]> {
   const pageSize = 1000
-  const all: NdrSegment[] = []
-  for (let offset = 0; ; offset += pageSize) {
-    const page = await apiRequest<NdrSegment[]>(
+  return collectPages(pageSize, (offset) =>
+    apiRequest<NdrSegment[]>(
       `/workspaces/${workspaceId}/sources/${sourceId}/segments?limit=${pageSize}&offset=${offset}`,
       { signal: options.signal },
-    )
-    all.push(...page)
-    if (page.length < pageSize) return all
-  }
+    ),
+  )
 }
 
 export async function listSourceChapters(
@@ -122,26 +149,25 @@ export async function listSourceNarration(
   options: ListOptions = {},
 ): Promise<NarrationSegment[]> {
   const pageSize = 2000
-  const all: NarrationSegment[] = []
-  let modelId: string | undefined
-  let voiceId: string | undefined
-  for (let offset = 0; ; offset += pageSize) {
-    const page = await apiRequest<NarrationSegment[]>(
+  const first = await apiRequest<NarrationSegment[]>(
+    narrationPagePath(workspaceId, sourceId, { limit: pageSize, offset: 0 }),
+    { signal: options.signal },
+  )
+  if (first.length < pageSize || !first[0]) return first
+  const modelId = first[0].model_id
+  const voiceId = first[0].voice_id
+  const rest = await collectPages(pageSize, (offset) =>
+    apiRequest<NarrationSegment[]>(
       narrationPagePath(workspaceId, sourceId, {
         limit: pageSize,
-        offset,
+        offset: pageSize + offset,
         modelId,
         voiceId,
       }),
       { signal: options.signal },
-    )
-    if (!modelId && page[0]) {
-      modelId = page[0].model_id
-      voiceId = page[0].voice_id
-    }
-    all.push(...page)
-    if (page.length < pageSize) return all
-  }
+    ),
+  )
+  return [...first, ...rest]
 }
 
 export async function getNarrationAudioUrl(

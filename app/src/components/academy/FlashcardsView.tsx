@@ -11,6 +11,8 @@ import { submitPracticeAnswer } from '../../lib/atlasApi'
 import { showsStemImage } from '../../lib/assessmentVisual'
 import { sourceDisplayName } from '../../lib/sourceDisplay'
 import { isWikiTermQuiz } from '../../lib/assessmentOrigin'
+import { markAcademy } from '../../lib/academyPerf'
+import { useSignedVisuals } from '../../lib/signedVisuals'
 import type { Flashcard, Quiz } from '../../lib/workspaceApi'
 
 function isShortAnswerQuiz(quiz: Quiz): boolean {
@@ -60,7 +62,16 @@ export function FlashcardsView({
 }) {
   const { activeWorkspace } = useWorkspace()
   const { approvedUser } = useAuth()
-  const { flashcards, quizzes, sources: workspaceSources } = useWorkspaceData()
+  const {
+    flashcards: catalogFlashcards,
+    quizzes: catalogQuizzes,
+    sources: workspaceSources,
+  } = useWorkspaceData()
+  const flashcards = useSignedVisuals(activeWorkspace?.id ?? null, 'flashcard', catalogFlashcards)
+  useEffect(() => {
+    markAcademy('flashcards-open')
+  }, [])
+  const quizzes = useSignedVisuals(activeWorkspace?.id ?? null, 'quiz', catalogQuizzes)
   const { setLifetimeAp } = useAtlas()
   const { fullscreen, toggle } = useStudyFullscreen()
   const cardsAllowed = showsFlashcardDeck(isAdminAccess(approvedUser?.role))

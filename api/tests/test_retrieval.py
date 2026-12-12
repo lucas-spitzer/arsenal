@@ -73,6 +73,42 @@ def _service(repo: FakeRepo) -> RetrievalService:
     return RetrievalService(repo, embedding_client=FakeEmbedder(), lesson_count=6)  # type: ignore[arg-type]
 
 
+def test_matches_overlap() -> None:
+    import time
+
+    class SlowRepo(FakeRepo):
+        def __init__(self) -> None:
+            super().__init__()
+            self.peak = 0
+            self._open = 0
+
+        async def _hold(self) -> None:
+            self._open += 1
+            self.peak = max(self.peak, self._open)
+            await asyncio.sleep(0.05)
+            self._open -= 1
+
+        async def match_segments(self, **kwargs: Any) -> list[dict[str, Any]]:
+            await self._hold()
+            return await super().match_segments(**kwargs)
+
+        async def match_wiki_entries(self, **kwargs: Any) -> list[dict[str, Any]]:
+            await self._hold()
+            return await super().match_wiki_entries(**kwargs)
+
+        async def match_lesson_chunks(self, **kwargs: Any) -> list[dict[str, Any]]:
+            await self._hold()
+            return await super().match_lesson_chunks(**kwargs)
+
+    repo = SlowRepo()
+    started = time.perf_counter()
+    chunks = asyncio.run(_service(repo).retrieve("decision", "ws-1"))
+    elapsed = time.perf_counter() - started
+    assert repo.peak == 3
+    assert elapsed < 0.14
+    assert chunks[0].kind == "lesson"
+
+
 def test_lesson_chunks_are_merged_and_sorted() -> None:
     repo = FakeRepo()
 

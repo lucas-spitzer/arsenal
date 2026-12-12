@@ -12,7 +12,7 @@ import {
   Star,
   Target,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isAdminAccess } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
@@ -30,6 +30,7 @@ import {
   type LibraryShelfSort,
   type OutputItem,
 } from '../../lib/academyOutputs'
+import { markAcademy } from '../../lib/academyPerf'
 import { getArtifactDownloadUrl } from '../../lib/workspaceApi'
 import { Loader } from '../shared/Loader'
 import { useAcademyChrome } from './academyChromeContext'
@@ -152,6 +153,9 @@ export function LibraryView({
     [catalogItems, isAdmin],
   )
   const { downloadArtifact, error, isLoading } = useWorkspaceData()
+  useEffect(() => {
+    if (!isLoading && catalogItems.length > 0) markAcademy('library-shelf')
+  }, [isLoading, catalogItems.length])
   const { activeWorkspace } = useWorkspace()
   const { focus, toggleFocus } = useLibraryFocus(activeWorkspace?.id ?? null)
   const { compact } = useAcademyChrome()

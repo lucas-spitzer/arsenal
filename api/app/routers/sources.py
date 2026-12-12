@@ -21,6 +21,7 @@ from app.dependencies.services import (
 from app.dependencies.workspace import require_workspace
 from app.errors import is_duplicate_key_error
 from app.intellex.ingest import is_pdf_source
+from app.perf import academy_timer
 from app.models.auth import CurrentUser
 from app.models.document_chapter import DocumentChapterResponse
 from app.models.narration import NarrationAudioResponse, NarrationSegmentResponse
@@ -299,21 +300,22 @@ async def list_source_segments(
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[NdrSegmentResponse]:
-    try:
-        rows = await segments.list_for_source(
-            source_id,
-            workspace.id,
-            workspace.owner_id,
-            limit=limit,
-            offset=offset,
-        )
-    except LookupError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Source not found.",
-        ) from exc
-
-    return [NdrSegmentResponse.model_validate(row) for row in rows]
+    with academy_timer("reader_segments") as marks:
+        try:
+            rows = await segments.list_for_source(
+                source_id,
+                workspace.id,
+                workspace.owner_id,
+                limit=limit,
+                offset=offset,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Source not found.",
+            ) from exc
+        marks.set(rows=len(rows), offset=offset)
+        return [NdrSegmentResponse.model_validate(row) for row in rows]
 
 
 @router.get("/{source_id}/chapters", response_model=list[DocumentChapterResponse])
@@ -324,21 +326,22 @@ async def list_source_chapters(
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[DocumentChapterResponse]:
-    try:
-        rows = await chapters.list_for_source(
-            source_id,
-            workspace.id,
-            workspace.owner_id,
-            limit=limit,
-            offset=offset,
-        )
-    except LookupError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Source not found.",
-        ) from exc
-
-    return [DocumentChapterResponse.model_validate(row) for row in rows]
+    with academy_timer("reader_chapters") as marks:
+        try:
+            rows = await chapters.list_for_source(
+                source_id,
+                workspace.id,
+                workspace.owner_id,
+                limit=limit,
+                offset=offset,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Source not found.",
+            ) from exc
+        marks.set(rows=len(rows))
+        return [DocumentChapterResponse.model_validate(row) for row in rows]
 
 
 @router.get("/{source_id}/narration", response_model=list[NarrationSegmentResponse])
@@ -351,23 +354,24 @@ async def list_source_narration(
     limit: Annotated[int, Query(ge=1, le=2000)] = 1000,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[NarrationSegmentResponse]:
-    try:
-        rows = await narration.list_for_source(
-            source_id,
-            workspace.id,
-            workspace.owner_id,
-            model_id=model_id,
-            voice_id=voice_id,
-            limit=limit,
-            offset=offset,
-        )
-    except LookupError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Source not found.",
-        ) from exc
-
-    return [NarrationSegmentResponse.model_validate(row) for row in rows]
+    with academy_timer("reader_narration") as marks:
+        try:
+            rows = await narration.list_for_source(
+                source_id,
+                workspace.id,
+                workspace.owner_id,
+                model_id=model_id,
+                voice_id=voice_id,
+                limit=limit,
+                offset=offset,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Source not found.",
+            ) from exc
+        marks.set(rows=len(rows), offset=offset)
+        return [NarrationSegmentResponse.model_validate(row) for row in rows]
 
 
 @router.get(

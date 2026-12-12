@@ -5,6 +5,7 @@ import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { combineSeed, drawOptions, hasPool, seededRng } from '../../lib/answerPool'
 import { showsStemImage } from '../../lib/assessmentVisual'
 import { submitPracticeAnswer, type AnswerSubmitResult } from '../../lib/atlasApi'
+import { useSignedVisuals } from '../../lib/signedVisuals'
 import type { Quiz } from '../../lib/workspaceApi'
 import { AssessmentPicture } from './AssessmentPicture'
 import { ChoiceOptions } from './ChoiceOptions.tsx'
@@ -52,6 +53,12 @@ export function WeakQuestionPractice({
   onBack: () => void
 }) {
   const { activeWorkspace } = useWorkspace()
+  const signed = useSignedVisuals(
+    activeWorkspace?.id ?? null,
+    'quiz',
+    quiz ? [quiz] : [],
+  )
+  const liveQuiz = signed[0] ?? quiz
   const { setLifetimeAp } = useAtlas()
   const [seed] = useState(() => Math.floor(Math.random() * 0x7fffffff))
   const [picked, setPicked] = useState<number[]>([])
@@ -174,8 +181,8 @@ export function WeakQuestionPractice({
             <CorrectBurst label={floatLabel} mastery={result.newly_mastered} />
           ) : null}
           {result?.newly_mastered ? <p className="ap-mastery-banner">Concept mastered · +3 bonus</p> : null}
-          {quiz.visual?.url && showsStemImage(quiz.visual.placement) ? (
-            <AssessmentPicture visual={quiz.visual} text={drawn.question} />
+          {liveQuiz?.visual?.url && showsStemImage(liveQuiz.visual.placement) ? (
+            <AssessmentPicture visual={liveQuiz.visual} text={drawn.question} />
           ) : null}
           <p className="quiz__question">{drawn.question}</p>
           {shortAnswer ? (

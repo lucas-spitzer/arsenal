@@ -3,7 +3,14 @@ from types import SimpleNamespace
 from typing import Any
 
 from app.repositories.wiki_entries import WIKI_ENTRY_LIST_COLUMNS, WikiEntryRepository
-from app.routers.assessments import with_signed_visuals, list_every_quiz, load_library_catalog, router
+from app.models.auth import CurrentUser
+from app.routers.assessments import (
+    list_every_quiz,
+    load_library_catalog,
+    router,
+    sign_assessment_visuals,
+    with_signed_visuals,
+)
 
 NOW = "2026-01-01T00:00:00Z"
 
@@ -11,6 +18,7 @@ NOW = "2026-01-01T00:00:00Z"
 def test_library_route_is_registered() -> None:
     paths = {getattr(route, "path", "") for route in router.routes}
     assert "/workspaces/{workspace_id}/library" in paths
+    assert "/workspaces/{workspace_id}/assessment-visuals" in paths
 
 
 def test_wiki_list_reads_past_the_first_page() -> None:
@@ -218,11 +226,6 @@ def test_library_catalog_loads_every_list_once() -> None:
             calls.append(f"titles:{workspace_id}")
             return [{"id": "proj-1", "source_id": "source-1", "title": "Offense"}]
 
-    class Storage:
-        async def create_signed_url(self, *, bucket: str, path: str, expires_in: int) -> str:
-            return f"https://files.example/{path}?exp={expires_in}&bucket={bucket}"
-
-    settings = SimpleNamespace(sources_bucket="sources", signed_url_expires_seconds=3600)
     catalog = asyncio.run(
         load_library_catalog(
             workspace_id="ws-1",
@@ -232,8 +235,6 @@ def test_library_catalog_loads_every_list_once() -> None:
             wiki_entries=Wiki(),  # type: ignore[arg-type]
             assessments=Assessments(),  # type: ignore[arg-type]
             projects=Projects(),  # type: ignore[arg-type]
-            storage=Storage(),  # type: ignore[arg-type]
-            settings=settings,  # type: ignore[arg-type]
         )
     )
 
@@ -249,7 +250,8 @@ def test_library_catalog_loads_every_list_once() -> None:
     assert catalog.sources[0].filename == "book.pdf"
     assert catalog.wiki_entries[0].preferred_label == "Fire team"
     assert catalog.flashcards[0].visual is not None
-    assert catalog.flashcards[0].visual.url == "https://files.example/visuals/hill.png?exp=3600&bucket=sources"
+    assert catalog.flashcards[0].visual.url is None
+    assert catalog.flashcards[0].visual.placement == "back"
     assert catalog.knowledge_titles[0].title == "Offense"
     assert catalog.quizzes[0].source_id is None
     assert catalog.quizzes[0].lesson_id == "lesson-1"
@@ -283,6 +285,47 @@ def test_library_catalog_reads_quizzes_past_the_first_page() -> None:
     assert len(rows) == 203
     assert rows[0]["id"] == "quiz-0"
     assert rows[-1]["id"] == "quiz-2"
+
+
+def test_sign_assessment_visuals_skips_flashcards_for_students() -> None:
+    class Assessments:
+        def __init__(self) -> None:
+            self.tables: list[str] = []
+
+        async def list_visuals_by_ids(
+            self, table: str, workspace_id: str, ids: list[str]
+        ) -> list[dict[str, Any]]:
+            assert workspace_id == "ws-1"
+            self.tables.append(table)
+            return [
+                {
+                    "id": ids[0],
+                    "visual": {"storage_path": f"visuals/{table}.png", "placement": "stem", "kind": "diagram"},
+                }
+            ]
+
+    class Storage:
+        async def create_signed_url(self, *, bucket: str, path: str, expires_in: int) -> str:
+            assert bucket == "sources"
+            assert expires_in == 3600
+            return f"https://files.example/{path}"
+
+    settings = SimpleNamespace(sources_bucket="sources", signed_url_expires_seconds=3600)
+    student = CurrentUser(id="student-1", email="s@example.com", role="student")
+    visuals = asyncio.run(
+        sign_assessment_visuals(
+            workspace_id="ws-1",
+            user=student,
+            assessments=Assessments(),  # type: ignore[arg-type]
+            storage=Storage(),  # type: ignore[arg-type]
+            settings=settings,  # type: ignore[arg-type]
+            flashcard_ids=["card-1"],
+            quiz_ids=["quiz-1"],
+            scenario_ids=[],
+        )
+    )
+    assert [item.id for item in visuals] == ["quiz-1"]
+    assert visuals[0].url == "https://files.example/visuals/quizzes.png"
 
 
 def _quiz(index: int) -> dict[str, Any]:

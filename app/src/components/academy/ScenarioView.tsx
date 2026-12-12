@@ -12,6 +12,8 @@ import {
 } from './StudySessionChrome'
 import { AssessmentPicture } from './AssessmentPicture'
 import { showsSituationImage } from '../../lib/assessmentVisual'
+import { markAcademy } from '../../lib/academyPerf'
+import { useSignedVisuals } from '../../lib/signedVisuals'
 import { useStudyFullscreen } from './useStudyFullscreen'
 
 type ChatMessage = { role: 'ai' | 'user'; text: string }
@@ -30,7 +32,11 @@ export function ScenarioView({
   projectId?: string | null
 }) {
   const { activeWorkspace } = useWorkspace()
-  const { scenarios } = useWorkspaceData()
+  const { scenarios: catalogScenarios } = useWorkspaceData()
+  const scenarios = useSignedVisuals(activeWorkspace?.id ?? null, 'scenario', catalogScenarios)
+  useEffect(() => {
+    markAcademy('scenarios-open')
+  }, [])
   const { sources, items: libraryItems } = useOutputs()
   const { fullscreen, toggle } = useStudyFullscreen()
 

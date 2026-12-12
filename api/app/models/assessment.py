@@ -6,6 +6,21 @@ from pydantic import BaseModel, Field
 from app.models.knowledge import AnswerPoolPayload, AssessmentVisualResponse
 
 
+class AssessmentVisualSignRequest(BaseModel):
+    flashcard_ids: list[str] = Field(default_factory=list, max_length=400)
+    quiz_ids: list[str] = Field(default_factory=list, max_length=400)
+    scenario_ids: list[str] = Field(default_factory=list, max_length=400)
+
+
+class SignedAssessmentVisual(BaseModel):
+    id: str
+    url: str
+
+
+class AssessmentVisualSignResponse(BaseModel):
+    visuals: list[SignedAssessmentVisual]
+
+
 class FlashcardResponse(BaseModel):
     id: str
     workspace_id: str

@@ -393,6 +393,26 @@ export async function getLibrary(workspaceId: string, phase?: Phase): Promise<Li
   return apiRequest<LibraryCatalog>(withPhase(`/workspaces/${workspaceId}/library`, phase))
 }
 
+export type AssessmentVisualKind = 'flashcard' | 'quiz' | 'scenario'
+
+export async function signAssessmentVisuals(
+  workspaceId: string,
+  kind: AssessmentVisualKind,
+  ids: string[],
+): Promise<{ id: string; url: string }[]> {
+  if (ids.length === 0) return []
+  const body = {
+    flashcard_ids: kind === 'flashcard' ? ids : [],
+    quiz_ids: kind === 'quiz' ? ids : [],
+    scenario_ids: kind === 'scenario' ? ids : [],
+  }
+  const response = await apiRequest<{ visuals: { id: string; url: string }[] }>(
+    `/workspaces/${workspaceId}/assessment-visuals`,
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+  return response.visuals
+}
+
 export async function getQuiz(quizId: string): Promise<Quiz> {
   return apiRequest<Quiz>(`/quizzes/${quizId}`)
 }

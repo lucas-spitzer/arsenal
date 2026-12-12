@@ -12,6 +12,7 @@ from app.models.assistant import (
     EloCheck,
     ScenarioEvaluation,
 )
+from app.perf import academy_timer
 from app.repositories.assessments import AssessmentRepository
 from app.services.openai_client import OpenAIClient
 from app.services.retrieval import RetrievedChunk, RetrievalService
@@ -192,13 +193,14 @@ class AssistantService:
         # The ELO expected answer stays on the system prompt, not in this list.
         history = discussion_history(request.messages, context_block)
 
-        result = await asyncio.to_thread(
-            self.openai_client.complete_text,
-            system_prompt=system_prompt,
-            messages=history,
-            model=self.chat_model,
-            temperature=0.3,
-        )
+        with academy_timer("discussion_llm"):
+            result = await asyncio.to_thread(
+                self.openai_client.complete_text,
+                system_prompt=system_prompt,
+                messages=history,
+                model=self.chat_model,
+                temperature=0.3,
+            )
         answer = result.content["text"]
 
         evaluation = None

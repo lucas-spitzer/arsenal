@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.perf import academy_timer
 from app.phase import normalize_phase
 from app.repositories.retrieval import RetrievalRepository
 from app.services.embeddings import EmbeddingClient, get_embedding_client
@@ -90,35 +92,58 @@ class RetrievalService:
         if not query:
             return []
 
-        # embed() returns one vector per input; we send exactly one.
-        vectors = await asyncio.to_thread(self.embedding_client.embed, [query])
-        embedding = vectors[0]
-        chosen = normalize_phase(phase)
+        with academy_timer("discussion_retrieve") as marks:
+            embed_started = time.perf_counter()
+            # embed() returns one vector per input; we send exactly one.
+            vectors = await asyncio.to_thread(self.embedding_client.embed, [query])
+            embedding = vectors[0]
+            marks.set(embed_ms=round((time.perf_counter() - embed_started) * 1000))
+            chosen = normalize_phase(phase)
+            lesson_count = (
+                max(self.lesson_count, FOCUSED_LESSON_COUNT) if lesson_ids else self.lesson_count
+            )
 
-        segment_rows = await self.repository.match_segments(
-            embedding=embedding,
-            workspace_id=workspace_id,
-            threshold=self.threshold,
-            count=self.segment_count,
-            source_ids=source_ids,
-            phase=chosen,
-        )
-        wiki_rows = await self.repository.match_wiki_entries(
-            embedding=embedding,
-            workspace_id=workspace_id,
-            threshold=self.threshold,
-            count=self.wiki_count,
-            phase=chosen,
-        )
-        # Lesson material is searched even when source_ids narrows the books.
-        lesson_rows = await self.repository.match_lesson_chunks(
-            embedding=embedding,
-            workspace_id=workspace_id,
-            threshold=self.threshold,
-            count=max(self.lesson_count, FOCUSED_LESSON_COUNT) if lesson_ids else self.lesson_count,
-            lesson_ids=lesson_ids or None,
-            phase=chosen,
-        )
+            async def timed(name: str, awaitable: Any) -> Any:
+                started = time.perf_counter()
+                result = await awaitable
+                marks.set(**{name: round((time.perf_counter() - started) * 1000)})
+                return result
+
+            # Lesson material is searched even when source_ids narrows the books.
+            segment_rows, wiki_rows, lesson_rows = await asyncio.gather(
+                timed(
+                    "segment_ms",
+                    self.repository.match_segments(
+                        embedding=embedding,
+                        workspace_id=workspace_id,
+                        threshold=self.threshold,
+                        count=self.segment_count,
+                        source_ids=source_ids,
+                        phase=chosen,
+                    ),
+                ),
+                timed(
+                    "wiki_ms",
+                    self.repository.match_wiki_entries(
+                        embedding=embedding,
+                        workspace_id=workspace_id,
+                        threshold=self.threshold,
+                        count=self.wiki_count,
+                        phase=chosen,
+                    ),
+                ),
+                timed(
+                    "lesson_ms",
+                    self.repository.match_lesson_chunks(
+                        embedding=embedding,
+                        workspace_id=workspace_id,
+                        threshold=self.threshold,
+                        count=lesson_count,
+                        lesson_ids=lesson_ids or None,
+                        phase=chosen,
+                    ),
+                ),
+            )
 
         chunks = [
             *(self._segment_chunk(row) for row in segment_rows),

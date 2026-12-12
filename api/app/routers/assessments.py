@@ -22,10 +22,13 @@ from app.dependencies.workspace import require_workspace
 from app.knowledge.visuals import storage_path_of, visual_for_response
 from app.models.artifact import ArtifactResponse
 from app.models.assessment import (
+    AssessmentVisualSignRequest,
+    AssessmentVisualSignResponse,
     FlashcardResponse,
     QuizResponse,
     QuizUpdate,
     ScenarioResponse,
+    SignedAssessmentVisual,
 )
 from app.models.auth import CurrentUser
 from app.models.knowledge import KnowledgeRunTitle
@@ -39,8 +42,8 @@ from app.repositories.assessments import AssessmentRepository
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.wiki_entries import WikiEntryRepository
+from app.perf import academy_timer
 from app.repositories.workspaces import WorkspaceRepository
-from app.services.mp3_duration import with_audiobook_durations
 from app.services.supabase_storage import SupabaseStorageClient
 
 router = APIRouter(tags=["assessments"])
@@ -145,6 +148,15 @@ async def list_every_quiz(
         offset += _LIBRARY_PAGE
 
 
+def with_unsigned_visuals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep image placement on the catalog. URLs are signed when a study view opens."""
+    prepared: list[dict[str, Any]] = []
+    for row in rows:
+        visual = _visual(row)
+        prepared.append({**row, "visual": visual_for_response(visual, None)})
+    return prepared
+
+
 async def load_library_catalog(
     *,
     workspace_id: str,
@@ -154,8 +166,6 @@ async def load_library_catalog(
     wiki_entries: WikiEntryRepository,
     assessments: AssessmentRepository,
     projects: KnowledgeProjectRepository,
-    storage: SupabaseStorageClient,
-    settings: Settings,
     reveal_elo_answers: bool = True,
     phase: str | None = None,
 ) -> LibraryCatalogResponse:
@@ -176,28 +186,59 @@ async def load_library_catalog(
         assessments.list_scenarios(workspace_id, phase=phase),
         projects.list_titles(workspace_id, phase=phase),
     )
-    artifact_rows, signed_flashcards, signed_quizzes, signed_scenarios = await asyncio.gather(
-        with_audiobook_durations(
-            artifact_rows,
-            artifacts=artifacts,
-            storage=storage,
-            bucket=settings.sources_bucket,
-        ),
-        with_signed_visuals(flashcard_rows, storage, settings),
-        with_signed_visuals(quiz_rows, storage, settings),
-        with_signed_visuals(scenario_rows, storage, settings),
-    )
     if not reveal_elo_answers:
         wiki_rows = redact_elo_definitions(wiki_rows)
     return LibraryCatalogResponse(
         sources=[SourceResponse.model_validate(row) for row in source_rows],
         artifacts=[ArtifactResponse.model_validate(row) for row in artifact_rows],
         wiki_entries=[WikiEntryResponse.model_validate(row) for row in wiki_rows],
-        flashcards=[FlashcardResponse.model_validate(row) for row in signed_flashcards],
-        quizzes=[QuizResponse.model_validate(row) for row in signed_quizzes],
-        scenarios=[ScenarioResponse.model_validate(row) for row in signed_scenarios],
+        flashcards=[
+            FlashcardResponse.model_validate(row) for row in with_unsigned_visuals(flashcard_rows)
+        ],
+        quizzes=[QuizResponse.model_validate(row) for row in with_unsigned_visuals(quiz_rows)],
+        scenarios=[ScenarioResponse.model_validate(row) for row in with_unsigned_visuals(scenario_rows)],
         knowledge_titles=[KnowledgeRunTitle.model_validate(row) for row in title_rows],
     )
+
+
+_SIGN_CHUNK = 80
+
+
+async def sign_assessment_visuals(
+    *,
+    workspace_id: str,
+    user: CurrentUser,
+    assessments: AssessmentRepository,
+    storage: SupabaseStorageClient,
+    settings: Settings,
+    flashcard_ids: list[str],
+    quiz_ids: list[str],
+    scenario_ids: list[str],
+) -> list[SignedAssessmentVisual]:
+    """Sign visuals for rows in this workspace. Flashcards stay admin-only."""
+    groups: list[tuple[str, list[str]]] = []
+    if can_read_flashcards(user) and flashcard_ids:
+        groups.append(("flashcards", flashcard_ids))
+    if quiz_ids:
+        groups.append(("quizzes", quiz_ids))
+    if scenario_ids:
+        groups.append(("scenarios", scenario_ids))
+
+    rows: list[dict[str, Any]] = []
+    for table, ids in groups:
+        unique = list(dict.fromkeys(ids))
+        for start in range(0, len(unique), _SIGN_CHUNK):
+            chunk = unique[start : start + _SIGN_CHUNK]
+            rows.extend(await assessments.list_visuals_by_ids(table, workspace_id, chunk))
+
+    signed_rows = await with_signed_visuals(rows, storage, settings)
+    visuals: list[SignedAssessmentVisual] = []
+    for row in signed_rows:
+        visual = row.get("visual")
+        url = visual.get("url") if isinstance(visual, dict) else None
+        if isinstance(url, str) and url:
+            visuals.append(SignedAssessmentVisual(id=str(row["id"]), url=url))
+    return visuals
 
 
 @router.get(
@@ -212,26 +253,56 @@ async def get_library(
     wiki_entries: Annotated[WikiEntryRepository, Depends(get_wiki_entry_repository)],
     assessments: Annotated[AssessmentRepository, Depends(get_assessment_repository)],
     projects: Annotated[KnowledgeProjectRepository, Depends(get_knowledge_project_repository)],
-    storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
-    settings: Annotated[Settings, Depends(get_settings)],
     phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> LibraryCatalogResponse:
-    catalog = await load_library_catalog(
+    with academy_timer("library") as marks:
+        catalog = await load_library_catalog(
+            workspace_id=workspace.id,
+            owner_id=workspace.owner_id,
+            sources=sources,
+            artifacts=artifacts,
+            wiki_entries=wiki_entries,
+            assessments=assessments,
+            projects=projects,
+            reveal_elo_answers=is_admin(user),
+            phase=phase,
+        )
+        if not can_read_flashcards(user):
+            catalog = catalog.model_copy(update={"flashcards": []})
+        marks.set(
+            sources=len(catalog.sources),
+            artifacts=len(catalog.artifacts),
+            wiki=len(catalog.wiki_entries),
+            flashcards=len(catalog.flashcards),
+            quizzes=len(catalog.quizzes),
+            scenarios=len(catalog.scenarios),
+        )
+        return catalog
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assessment-visuals",
+    response_model=AssessmentVisualSignResponse,
+)
+async def sign_library_visuals(
+    payload: AssessmentVisualSignRequest,
+    workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
+    user: Annotated[CurrentUser, Depends(require_approved_user)],
+    assessments: Annotated[AssessmentRepository, Depends(get_assessment_repository)],
+    storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AssessmentVisualSignResponse:
+    visuals = await sign_assessment_visuals(
         workspace_id=workspace.id,
-        owner_id=workspace.owner_id,
-        sources=sources,
-        artifacts=artifacts,
-        wiki_entries=wiki_entries,
+        user=user,
         assessments=assessments,
-        projects=projects,
         storage=storage,
         settings=settings,
-        reveal_elo_answers=is_admin(user),
-        phase=phase,
+        flashcard_ids=payload.flashcard_ids,
+        quiz_ids=payload.quiz_ids,
+        scenario_ids=payload.scenario_ids,
     )
-    if can_read_flashcards(user):
-        return catalog
-    return catalog.model_copy(update={"flashcards": []})
+    return AssessmentVisualSignResponse(visuals=visuals)
 
 
 @router.get(

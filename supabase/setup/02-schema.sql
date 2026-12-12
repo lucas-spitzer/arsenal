@@ -1163,6 +1163,18 @@ create index quizzes_lesson_id_idx on public.quizzes (lesson_id);
 alter table public.discussion_threads
   add column wiki_entry_id uuid references public.wiki_entries (id) on delete set null;
 
+-- Academy catalog and discussion lists filter workspace_id together with phase.
+create index sources_workspace_phase_idx on public.sources (workspace_id, phase);
+create index artifacts_workspace_phase_idx on public.artifacts (workspace_id, phase);
+create index wiki_entries_workspace_phase_idx on public.wiki_entries (workspace_id, phase);
+create index flashcards_workspace_phase_idx on public.flashcards (workspace_id, phase);
+create index quizzes_workspace_phase_idx on public.quizzes (workspace_id, phase);
+create index scenarios_workspace_phase_idx on public.scenarios (workspace_id, phase);
+create index knowledge_projects_workspace_phase_idx on public.knowledge_projects (workspace_id, phase);
+create index lessons_workspace_phase_idx on public.lessons (workspace_id, phase);
+create index discussion_threads_workspace_phase_idx on public.discussion_threads (workspace_id, phase);
+create index score_events_workspace_phase_idx on public.score_events (workspace_id, phase);
+
 -- ---------------------------------------------------------------------------
 -- RAG match helpers (service role only; tenancy via p_workspace_id)
 -- ---------------------------------------------------------------------------

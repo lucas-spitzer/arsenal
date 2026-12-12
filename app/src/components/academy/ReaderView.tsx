@@ -24,6 +24,7 @@ import {
   type CSSProperties,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
+import { markAcademy } from '../../lib/academyPerf'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { isAdminAccess } from '../../features/auth/access'
@@ -1383,6 +1384,9 @@ export function ReaderView({
   const noBook = !isLive && !isLoading
   const emptyState = isLive && !live.loading && !live.error && blocks.length === 0
   const showBook = isLive && !live.loading && live.error == null && !emptyState
+  useEffect(() => {
+    if (showBook) markAcademy('reader-open')
+  }, [showBook])
   const progressLabel =
     geometryReady && pageCount > 0 ? readerProgressLabel(rightNum, pageCount) : null
 

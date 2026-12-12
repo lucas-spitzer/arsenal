@@ -5,7 +5,12 @@ vi.mock('./apiClient', () => ({
 }))
 
 import { apiRequest } from './apiClient'
-import { listSourceNarration, narrationPagePath, type NarrationSegment } from './sourcesApi'
+import {
+  listAllSourceSegments,
+  listSourceNarration,
+  narrationPagePath,
+  type NarrationSegment,
+} from './sourcesApi'
 
 const request = vi.mocked(apiRequest)
 
@@ -47,6 +52,26 @@ describe('narrationPagePath', () => {
     ).toBe(
       '/workspaces/workspace-1/sources/source-1/narration?limit=2000&offset=2000&model_id=eleven_v3&voice_id=voice-1',
     )
+  })
+})
+
+describe('listAllSourceSegments', () => {
+  it('keeps page order when later pages are requested together', async () => {
+    const page = (count: number, start: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `seg-${start + index}` }))
+    request
+      .mockResolvedValueOnce(page(1000, 0))
+      .mockResolvedValueOnce(page(1000, 1000))
+      .mockResolvedValueOnce(page(2, 2000))
+      .mockResolvedValueOnce([])
+
+    const rows = await listAllSourceSegments('workspace-1', 'source-1')
+
+    expect(rows).toHaveLength(2002)
+    expect(rows[0]?.id).toBe('seg-0')
+    expect(rows[1000]?.id).toBe('seg-1000')
+    expect(rows[2001]?.id).toBe('seg-2001')
+    expect(request).toHaveBeenCalledTimes(4)
   })
 })
 

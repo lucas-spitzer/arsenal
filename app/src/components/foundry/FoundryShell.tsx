@@ -1,5 +1,5 @@
 import { LogOut } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AcademyContent } from '../academy/AcademyContent'
 import { AcademyDock } from '../academy/AcademyDock'
@@ -18,13 +18,27 @@ import { isAdminAccess } from '../../features/auth/access'
 import { signOut } from '../../features/auth/authService'
 import { useAuth } from '../../features/auth/authContext'
 import { useAcademyMobile } from '../../hooks/useAcademyMobile'
-import { FoundryDesign } from './design/FoundryDesign'
-import { FoundryOps } from './FoundryOps'
-import { FoundryStages } from './FoundryStages'
-import { FoundrySources } from './FoundrySources'
-import { FoundryStageSettings } from './FoundryStageSettings'
-import { FoundryWorkspaces } from './FoundryWorkspaces'
+import { Loader } from '../shared/Loader'
 import { railIconSize, railItems, type FoundryPage } from './types'
+
+const FoundryDesign = lazy(() =>
+  import('./design/FoundryDesign').then((module) => ({ default: module.FoundryDesign })),
+)
+const FoundryOps = lazy(() =>
+  import('./FoundryOps').then((module) => ({ default: module.FoundryOps })),
+)
+const FoundryStages = lazy(() =>
+  import('./FoundryStages').then((module) => ({ default: module.FoundryStages })),
+)
+const FoundrySources = lazy(() =>
+  import('./FoundrySources').then((module) => ({ default: module.FoundrySources })),
+)
+const FoundryStageSettings = lazy(() =>
+  import('./FoundryStageSettings').then((module) => ({ default: module.FoundryStageSettings })),
+)
+const FoundryWorkspaces = lazy(() =>
+  import('./FoundryWorkspaces').then((module) => ({ default: module.FoundryWorkspaces })),
+)
 
 type AppMode = 'foundry' | 'academy'
 
@@ -248,14 +262,14 @@ export function FoundryShell() {
             compact={academyCompact}
           />
         ) : (
-          <>
+          <Suspense fallback={<Loader label="Loading" size="sm" />}>
             {foundryPage === 'ops' ? <FoundryOps onGoToSources={() => setFoundryPage('sources')} /> : null}
             {foundryPage === 'sources' ? <FoundrySources /> : null}
             {foundryPage === 'stages' ? <FoundryStages /> : null}
             {foundryPage === 'design' ? <FoundryDesign /> : null}
             {foundryPage === 'workspace' ? <FoundryWorkspaces /> : null}
             {foundryPage === 'settings' ? <FoundryStageSettings /> : null}
-          </>
+          </Suspense>
         )}
       </div>
 

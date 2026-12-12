@@ -73,6 +73,24 @@ class AssessmentRepository:
             },
         )
 
+    async def list_visuals_by_ids(
+        self,
+        table: str,
+        workspace_id: str,
+        ids: list[str],
+    ) -> list[dict[str, Any]]:
+        if table not in {"flashcards", "quizzes", "scenarios"} or not ids:
+            return []
+        return await self.db.select_many(
+            table,
+            filters={
+                "workspace_id": f"eq.{workspace_id}",
+                "id": f"in.({','.join(ids)})",
+            },
+            columns="id,visual",
+            limit=len(ids),
+        )
+
     async def get_quiz(
         self,
         quiz_id: str,

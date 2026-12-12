@@ -14,6 +14,7 @@ import {
   type ExamQuestion,
   type SubjectKind,
 } from '../../lib/atlasApi'
+import { markAcademy } from '../../lib/academyPerf'
 import { stemPicture } from '../../lib/assessmentVisual'
 import { sourceDisplayName } from '../../lib/sourceDisplay'
 import { useLessons } from '../../lib/useLessons'
@@ -39,6 +40,9 @@ export function QuizView({
   const { activeWorkspace } = useWorkspace()
   const { phase } = usePhase()
   const { quizzes, sources } = useWorkspaceData()
+  useEffect(() => {
+    markAcademy('quiz-open')
+  }, [])
   const { lessons } = useLessons(activeWorkspace?.id ?? null)
   const { setLifetimeAp } = useAtlas()
   const { fullscreen, toggle } = useStudyFullscreen()

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../features/auth/authContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
+import { markAcademy } from '../../lib/academyPerf'
 import { getLeaderboard, type Leaderboard } from '../../lib/atlasApi'
 import { onPageReturn } from '../../lib/refreshOnReturn'
 import { Loader } from '../shared/Loader'
@@ -26,6 +27,7 @@ export function LeaderboardView() {
           if (!cancelled && request === latest) {
             setBoard(next)
             setError(null)
+            markAcademy('leaderboard')
           }
         })
         .catch((caught: unknown) => {

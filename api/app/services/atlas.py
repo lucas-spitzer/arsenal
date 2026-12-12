@@ -44,6 +44,12 @@ from app.repositories.assessments import AssessmentRepository
 from app.repositories.atlas import AtlasRepository
 from app.repositories.lessons import LessonRepository
 from app.repositories.sources import SourceRepository
+from app.services.leaderboard_cache import (
+    invalidate_leaderboard_cache,
+    leaderboard_generation,
+    read_leaderboard_cache,
+    write_leaderboard_cache,
+)
 from app.services.atlas_dashboard import (
     PLATOON_DASHBOARD,
     daily_activity,
@@ -165,6 +171,7 @@ class AtlasService:
         snapshot = await self._final_standings_payload(workspace_id)
         frozen = await self.atlas.finalize_competition_if_open(workspace_id, snapshot)
         if frozen:
+            invalidate_leaderboard_cache(workspace_id)
             return frozen
         return await self.atlas.get_competition(workspace_id) or competition
 
@@ -526,6 +533,7 @@ class AtlasService:
             else:
                 changes[key] = value
         row = await self.atlas.update_competition(workspace_id, changes)
+        invalidate_leaderboard_cache(workspace_id)
         return self._competition_response(row)
 
     async def finalize_competition(self, *, user: CurrentUser, workspace_id: str) -> CompetitionSettingsResponse:
@@ -533,6 +541,7 @@ class AtlasService:
             raise AtlasError("Only Academics can finalize the competition.", status_code=403)
         await self.ensure_competition(workspace_id)
         row = await self.atlas.update_competition(workspace_id, await self._final_standings_payload(workspace_id))
+        invalidate_leaderboard_cache(workspace_id)
         return self._competition_response(row)
 
     async def dashboard(
@@ -880,6 +889,7 @@ class AtlasService:
 
         async def lifetime_after_events() -> int:
             if events:
+                invalidate_leaderboard_cache(workspace_id)
                 await self.atlas.insert_score_events(
                     [
                         {
@@ -963,43 +973,48 @@ class AtlasService:
         return await self._build_leaderboard(workspace_id)
 
     async def _build_leaderboard(self, workspace_id: str) -> list[LeaderboardEntry]:
+        cached = read_leaderboard_cache(workspace_id)
+        if cached is not None:
+            return [entry if isinstance(entry, LeaderboardEntry) else LeaderboardEntry.model_validate(entry) for entry in cached]
+        generation = leaderboard_generation(workspace_id)
+        (
+            roster_rows,
+            auth_users,
+            event_rows,
+            quiz_rows,
+            progress_rows,
+            answer_rows,
+            competition,
+        ) = await asyncio.gather(
+            self.atlas.list_approved_roster(),
+            self._list_auth_users(),
+            self.atlas.list_score_events_for_workspace(workspace_id),
+            self.list_all_quizzes(workspace_id),
+            self.atlas.list_progress_for_workspace(workspace_id),
+            self.atlas.list_answers_for_workspace(workspace_id),
+            self.atlas.get_competition(workspace_id),
+        )
         roster = [
             person
-            for person in await self.atlas.list_approved_roster()
+            for person in roster_rows
             if counts_on_leaderboard(person.get("role") if isinstance(person.get("role"), str) else None)
         ]
-        auth_users = await self._list_auth_users()
         email_to_user = {
             str(row.get("email") or "").casefold(): str(row.get("id") or "")
             for row in auth_users
             if row.get("email") and row.get("id")
         }
-        events = [
-            row
-            for row in await self.atlas.list_score_events_for_workspace(workspace_id)
-            if row.get("phase", "I") == "I"
-        ]
+        events = [row for row in event_rows if row.get("phase", "I") == "I"]
         phase_two_quizzes = {
-            str(row["id"])
-            for row in await self.list_all_quizzes(workspace_id)
-            if row.get("phase") == "II"
+            str(row["id"]) for row in quiz_rows if row.get("phase") == "II"
         }
 
         def counts_here(row: dict[str, Any]) -> bool:
             quiz_id = row.get("quiz_id")
             return not quiz_id or str(quiz_id) not in phase_two_quizzes
 
-        progress = [
-            row
-            for row in await self.atlas.list_progress_for_workspace(workspace_id)
-            if counts_here(row)
-        ]
-        answers = [
-            row
-            for row in await self.atlas.list_answers_for_workspace(workspace_id)
-            if counts_here(row)
-        ]
-        competition = await self.atlas.get_competition(workspace_id)
+        progress = [row for row in progress_rows if counts_here(row)]
+        answers = [row for row in answer_rows if counts_here(row)]
         end = competition_end(competition) if competition else None
         now = self._clock()
         # After the end, 24h movement is the last day of the challenge, not the last day of reading it.
@@ -1031,7 +1046,7 @@ class AtlasService:
         raw_rows = standings(current_stats)
         movement = rank_movement(raw_rows, standings(prior_stats))
         ordered = sort_leaderboard_rows(raw_rows)
-        return [
+        entries = [
             LeaderboardEntry(
                 rank=index,
                 user_id=str(row["user_id"]),
@@ -1044,6 +1059,8 @@ class AtlasService:
             )
             for index, row in enumerate(ordered, start=1)
         ]
+        write_leaderboard_cache(workspace_id, generation, entries)
+        return entries
 
     async def _list_auth_users(self) -> list[dict[str, Any]]:
         users: list[dict[str, Any]] = []
