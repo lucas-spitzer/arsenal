@@ -10,6 +10,7 @@ Checks (by re-reading the PDF text layer with PyMuPDF):
      A long heading may differ by one letter in a single word. A shorter
      heading may differ by one repeated letter ("EQUIPING" / "EQUIPPING").
      That spelling is replaced with the PDF's.
+     A scan has no text layer to check, so those titles are kept as parsed.
   2. No known front/back-matter label (FOREWORD, NOTES, GLOSSARY, INDEX,
      REVIEW QUESTIONS...) survives as a chapter or section. Singular "Note"
      is a textbook subsection and is allowed.
@@ -238,12 +239,26 @@ def _anywhere(title: str, pages: list[str]) -> bool:
     return any(_contains_title(needle, page) for page in pages) if needle else True
 
 
+def _text_layer_empty(pages: list[str]) -> bool:
+    """True when PyMuPDF extracted no words from any page.
+
+    A page-image scan still structures from the parser. There is no text
+    layer for a title to be missing from.
+    """
+    return not any(pages)
+
+
 def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
     """Return a report dict; raise StructureValidationError on hard failure."""
     pages = _pdf_pages(pdf_bytes)
     errors: list[str] = []
     warnings: list[str] = []
     title_corrections: list[dict[str, Any]] = []
+    text_layer_empty = _text_layer_empty(pages)
+    if text_layer_empty:
+        warnings.append(
+            "PDF has no text layer, so chapter and section titles were not checked against the file.",
+        )
 
     if not book.chapters:
         raise StructureValidationError("Structured book has no chapters.")
@@ -268,7 +283,7 @@ def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
     for c in book.chapters:
         if _FRONT_BACK_LABELS.match(c.title.strip()):
             errors.append(f"Front/back-matter heading leaked as a CHAPTER: {c.title!r}")
-        if not _near(c.title, c.page, pages):
+        if not text_layer_empty and not _near(c.title, c.page, pages):
             (warnings if _anywhere(c.title, pages) else errors).append(
                 f"Chapter {c.title!r} not found near p{c.page}"
                 + ("" if _anywhere(c.title, pages) else " in the PDF at all")
@@ -276,7 +291,7 @@ def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
         for s in c.sections:
             if _FRONT_BACK_LABELS.match(s.title.strip()):
                 errors.append(f"Front/back-matter heading leaked as a SECTION: {s.title!r}")
-            if not _near(s.title, s.page, pages):
+            if not text_layer_empty and not _near(s.title, s.page, pages):
                 (warnings if _anywhere(s.title, pages) else errors).append(
                     f"Section {s.title!r} not found near p{s.page}"
                     + ("" if _anywhere(s.title, pages) else " in the PDF at all")
@@ -297,6 +312,7 @@ def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
             "sections": sum(len(c.sections) for c in book.chapters),
             "body_paragraphs": body,
             "pdf_pages": len(pages),
+            "text_layer": not text_layer_empty,
         },
     }
     if errors:

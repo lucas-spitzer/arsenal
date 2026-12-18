@@ -5,6 +5,7 @@ import pytest
 from app.config import get_settings
 from app.llm_defaults import (
     GEMINI_NANO_BANANA_21_MODEL,
+    GEMINI_NANO_BANANA_3_MODEL,
     GROK_IMAGINE_IMAGE_2_MODEL,
     OPENAI_IMAGE_FLARE_MODEL,
     OPENAI_IMAGE_SUNBURST_25_MODEL,
@@ -29,9 +30,14 @@ def test_image_catalog_lists_design_defaults() -> None:
     assert set(by_model) == {
         OPENAI_IMAGE_SUNBURST_MODEL,
         OPENAI_IMAGE_SUNBURST_25_MODEL,
+        GEMINI_NANO_BANANA_3_MODEL,
         GEMINI_NANO_BANANA_21_MODEL,
         GROK_IMAGINE_IMAGE_2_MODEL,
     }
+    assert by_model[GEMINI_NANO_BANANA_3_MODEL].capability_tier == 5
+    assert by_model[GEMINI_NANO_BANANA_3_MODEL].price_per_image == NANO_BANANA_21_1K_PRICE
+    assert by_model[GEMINI_NANO_BANANA_3_MODEL].display_name == "Nano Banana 3"
+    assert by_model[GEMINI_NANO_BANANA_3_MODEL].provider == "google"
     assert by_model[GEMINI_NANO_BANANA_21_MODEL].capability_tier == 4
     assert by_model[OPENAI_IMAGE_SUNBURST_MODEL].capability_tier == 2
     assert by_model[OPENAI_IMAGE_SUNBURST_25_MODEL].capability_tier == 2

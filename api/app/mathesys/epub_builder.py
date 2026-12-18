@@ -72,6 +72,16 @@ def build_epub(
         )
         book.add_item(epub_chapter)
         epub_chapters.append(epub_chapter)
+        for image in chapter.get("images") or []:
+            file_name = str(image.get("file_name") or "")
+            content = image.get("content")
+            if not file_name or not isinstance(content, bytes):
+                continue
+            epub_image = epub.EpubImage()
+            epub_image.file_name = file_name
+            epub_image.media_type = "image/png"
+            epub_image.content = content
+            book.add_item(epub_image)
 
     book.toc = epub_chapters
     book.spine = ["nav", *epub_chapters]

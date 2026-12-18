@@ -92,3 +92,41 @@ class DiscussionRepository:
     async def append_message(self, payload: dict[str, Any]) -> dict[str, Any]:
         rows = await self.db.insert("discussion_messages", payload)
         return rows[0]
+
+    async def update_message(
+        self,
+        message_id: str,
+        thread_id: str,
+        payload: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        rows = await self.db.update(
+            "discussion_messages",
+            filters={
+                "id": f"eq.{message_id}",
+                "thread_id": f"eq.{thread_id}",
+            },
+            payload=payload,
+        )
+        return rows[0] if rows else None
+
+    async def count_figures_since(
+        self,
+        workspace_id: str,
+        user_id: str,
+        *,
+        since: datetime,
+        limit: int,
+    ) -> int:
+        """Successful figures for one student in one workspace, from `since`."""
+        rows = await self.db.select_many(
+            "discussion_messages",
+            columns="id,discussion_threads!inner(user_id,workspace_id)",
+            filters={
+                "visual": "not.is.null",
+                "created_at": f"gte.{since.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}",
+                "discussion_threads.user_id": f"eq.{user_id}",
+                "discussion_threads.workspace_id": f"eq.{workspace_id}",
+            },
+            limit=limit,
+        )
+        return len(rows)

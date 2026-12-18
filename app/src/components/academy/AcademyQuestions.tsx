@@ -437,7 +437,7 @@ function QuestionRow({
   return (
     <tr className="academy-wiki__row">
       <td className="academy-wiki__label">{quiz.question}</td>
-      <td className="academy-wiki__definition">{answerText(quiz)}</td>
+      {canEdit ? <td className="academy-wiki__definition">{answerText(quiz)}</td> : null}
       <td className="academy-wiki__kind">
         <span className="academy-wiki__pill">{formatLabel(quiz)}</span>
       </td>
@@ -624,7 +624,7 @@ export function AcademyQuestions() {
                   <thead>
                     <tr>
                       <th>Question</th>
-                      <th>Answer</th>
+                      {canEdit ? <th>Answer</th> : null}
                       <th>Type</th>
                       <th>Progress</th>
                       <th>Actions</th>

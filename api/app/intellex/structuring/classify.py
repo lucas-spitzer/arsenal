@@ -42,16 +42,21 @@ three KEEP types and are dropped, with counts reported. Standalone captions for
 those omitted visuals are dropped as well; inline prose references are retained.
 Omitted visuals and their captions are transparent to paragraph continuity so a
 sentence interrupted by a figure can be rejoined.
+A `FIGURE` or `Fig.` caption that shares a page with a printed figure is kept
+as a figure slot: the plain caption, the page, and that figure's box. The box
+comes from an image item, or from a text stand-in (`icon:`, `drawing:`,
+`image:`, `photo:`, `diagram:`) whose layout label is the picture. Tags such
+as `<u>` are stripped before the caption is recognized. The redraw step fills
+in the image. The stand-in sentence stays dropped. Other captions stay omitted.
 A `photo:` or `image:` description on a page that has a text layer is a content
 picture. The words the parser transcribed from that picture are dropped, and a
-short note takes their place. A `FIGURE 1.1` caption after an omitted image
-uses that same note, taken from the caption, even when the PDF has no text
-layer. Decorative `logo:` and `icon:` lines stay silent.
+short note takes their place. Decorative `logo:` and `icon:` lines stay silent.
 """
 from __future__ import annotations
 
 import re
 import unicodedata
+from collections import defaultdict
 
 from app.intellex.heading_classification import is_doctrinal_subsection_heading
 from app.intellex.structuring.boundaries import (
@@ -87,6 +92,15 @@ _SMALL_TITLE_WORDS = frozenset({
 _OMITTED_VISUAL_TYPES = frozenset(
     {"image", "figure", "diagram", "chart", "illustration", "photo", "code"}
 )
+_IMAGE_ITEM_TYPES = frozenset(
+    {"image", "figure", "diagram", "chart", "illustration", "photo"}
+)
+_FIGURE_LAYOUT_LABELS = _IMAGE_ITEM_TYPES
+_FIGURE_STANDIN_RE = re.compile(
+    r"^(?:icon|drawing|image|photo|diagram)\s*:\s*",
+    re.IGNORECASE,
+)
+_TAG_RE = re.compile(r"<[^>]+>")
 _VISUAL_LAYOUT_LABELS = frozenset(
     {"image", "figure", "diagram", "chart", "illustration", "photo", "caption", "table"}
 )
@@ -325,6 +339,20 @@ def strip_footnote_markers(md: str) -> str:
     return out.strip()
 
 
+def plain_markup(text: str) -> str:
+    """Drop tags so a caption can be recognized and stored as prose."""
+    cleaned = _TAG_RE.sub(" ", text or "")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def is_figure_caption(text: str) -> bool:
+    """True for a standalone FIGURE or Fig. caption, after tags are stripped."""
+    plain = plain_markup(text)
+    if not plain or len(plain) > _MAX_CAPTION_LENGTH:
+        return False
+    return is_standalone_visual_caption(plain) and _FIGURE_CAPTION_RE.match(plain) is not None
+
+
 def is_standalone_visual_caption(text: str) -> bool:
     """Return whether a short text item is a label for an omitted visual.
 
@@ -481,8 +509,37 @@ def _continues_paragraph(previous: Element, current: Element) -> bool:
     return not _paragraph_looks_complete(previous_md)
 
 
+_PUNCT_FRAGMENT_RE = re.compile(r"""^[.!?]+["'”’)\]]*$""")
+_MD_LINK_RE = re.compile(r"^\[([^\]]*)\]\(([^)]+)\)([.!?]*)$")
+_URL_RE = re.compile(r"^(?:https?://|www\.)\S+$", re.IGNORECASE)
+
+
 def _join_markdown(left: str, right: str) -> str:
-    return f"{left.rstrip()} {right.lstrip()}"
+    right_stripped = right.lstrip()
+    if _PUNCT_FRAGMENT_RE.match(right_stripped):
+        return f"{left.rstrip()}{right_stripped}"
+    return f"{left.rstrip()} {right_stripped}"
+
+
+def _visible_link(element: Element) -> str:
+    """The address a reader should see for a link item, without markdown syntax."""
+    raw = (element.md or "").strip()
+    match = _MD_LINK_RE.match(raw)
+    if match:
+        label = match.group(1).strip()
+        url = match.group(2).strip()
+        return f"{label or url}{match.group(3)}"
+    text = (element.text or "").strip()
+    return text or raw
+
+
+def _is_kept_link(element: Element) -> bool:
+    """A hyperlink LlamaParse split out of the sentence, not a figure or code block."""
+    if element.type in _OMITTED_VISUAL_TYPES or element.type == "list":
+        return False
+    if element.type == "link":
+        return True
+    return bool(_URL_RE.match(_visible_link(element).rstrip(".")))
 
 
 def _title_end_has_punct(text: str) -> bool:
@@ -624,13 +681,38 @@ def _append_paragraph(
     section: Section | None,
     md: str,
     page: int | None,
+    figure: dict | None = None,
 ) -> Paragraph:
-    para = Paragraph(md=md, page=page)
+    para = Paragraph(md=md, page=page, figure=figure)
     if section is None:
         chapter.intro.append(para)
     else:
         section.body.append(para)
     return para
+
+
+def _is_described_figure(element: Element) -> bool:
+    """A text stand-in whose layout box is the printed figure.
+
+    LlamaParse often emits the picture as `icon:` or `drawing:` text with an
+    image layout label, instead of an image item. The box is still the crop.
+    """
+    if element.bbox is None:
+        return False
+    if not set(element.layout_labels) & _FIGURE_LAYOUT_LABELS:
+        return False
+    text = (element.text or element.md or "").strip()
+    return _FIGURE_STANDIN_RE.match(text) is not None
+
+
+def _image_boxes_by_page(
+    elements: list[Element],
+) -> dict[int | None, list[tuple[float, float, float, float] | None]]:
+    boxes: dict[int | None, list[tuple[float, float, float, float] | None]] = defaultdict(list)
+    for element in elements:
+        if element.type in _IMAGE_ITEM_TYPES or _is_described_figure(element):
+            boxes[element.page].append(element.bbox)
+    return boxes
 
 
 def classify(
@@ -657,6 +739,7 @@ def classify(
     pending_image_note: str | None = None
     fragmented_visual_pages = _fragmented_visual_pages(elements)
     explicit_visual_pages = _explicit_visual_pages(elements)
+    image_boxes = _image_boxes_by_page(elements)
     # No chapter or part labels: one chapter for the kept stream. The first
     # heading names it; every later heading stays a section.
     opening_heading_idx: int | None = None
@@ -874,6 +957,16 @@ def classify(
                 previous_paragraph = None
                 after_omitted_visual = False
                 continue
+            if (
+                previous_paragraph is not None
+                and _PUNCT_FRAGMENT_RE.match(md.strip())
+                and not _paragraph_looks_complete(previous_paragraph.md)
+            ):
+                previous_paragraph.md = _join_markdown(previous_paragraph.md, md)
+                previous_body_element = el
+                after_omitted_visual = False
+                after_omitted_figure = False
+                continue
             if _is_visual_description(
                 el,
                 fragmented_visual_pages=fragmented_visual_pages,
@@ -886,15 +979,31 @@ def classify(
                 # prose and remain transparent to reading order.
                 after_omitted_visual = True
                 continue
-            if is_standalone_visual_caption(el.text or md):
-                note = _figure_caption_note(el.text or md) if after_omitted_figure else None
-                if note and current_chapter is not None:
+            plain = plain_markup(el.text or md)
+            if is_standalone_visual_caption(el.text or md) or is_figure_caption(plain):
+                if is_figure_caption(plain) and image_boxes.get(el.page) and current_chapter is not None:
+                    bbox = image_boxes[el.page].pop(0)
                     _append_paragraph(
                         chapter=current_chapter,
                         section=current_section,
-                        md=note,
+                        md=plain,
                         page=el.page,
+                        figure={
+                            "bbox": list(bbox) if bbox else None,
+                            "path": None,
+                            "crop_path": None,
+                        },
                     )
+                else:
+                    note_source = plain if is_figure_caption(plain) else (el.text or md)
+                    note = _figure_caption_note(note_source) if after_omitted_figure else None
+                    if note and current_chapter is not None:
+                        _append_paragraph(
+                            chapter=current_chapter,
+                            section=current_section,
+                            md=note,
+                            page=el.page,
+                        )
                 book.dropped_nontext["caption"] = book.dropped_nontext.get("caption", 0) + 1
                 # Captions for omitted visuals are transparent to continuity.
                 # The note, when there is one, stays between the rejoined
@@ -948,6 +1057,24 @@ def classify(
                 # A list is its own paragraph. It does not glue to either side.
                 previous_body_element = None
                 previous_paragraph = None
+                after_omitted_visual = False
+                after_omitted_figure = False
+                continue
+            shown = _visible_link(el)
+            if shown and _is_kept_link(el) and current_chapter is not None:
+                if (
+                    previous_paragraph is not None
+                    and not _paragraph_looks_complete(previous_paragraph.md)
+                ):
+                    previous_paragraph.md = _join_markdown(previous_paragraph.md, shown)
+                else:
+                    previous_paragraph = _append_paragraph(
+                        chapter=current_chapter,
+                        section=current_section,
+                        md=shown,
+                        page=el.page,
+                    )
+                previous_body_element = el
                 after_omitted_visual = False
                 after_omitted_figure = False
                 continue

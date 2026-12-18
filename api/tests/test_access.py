@@ -6,7 +6,9 @@ from fastapi import HTTPException
 from app.access import (
     can_read_flashcards,
     can_read_library,
+    catalog_phase,
     counts_on_leaderboard,
+    forbid_outside_platoon,
     is_admin,
     is_platoon_reader,
     is_platoon_workspace,
@@ -70,6 +72,27 @@ def test_flashcards_stay_hidden_from_students_and_observers() -> None:
     assert can_read_flashcards(admin) is True
     assert can_read_flashcards(student) is False
     assert can_read_flashcards(observer) is False
+
+
+def test_phase_is_unscoped_outside_the_basic_school() -> None:
+    assert catalog_phase("The Basic School", "II") == "II"
+    assert catalog_phase(" the basic school ", "I") == "I"
+    assert catalog_phase("The Basic School", None) is None
+    assert catalog_phase("The Basic School", "later") is None
+    assert catalog_phase("Personal notes", "II") is None
+    assert catalog_phase("Personal notes", "I") is None
+    assert catalog_phase(None, "II") is None
+
+
+def test_leaderboard_and_calendar_stay_on_the_basic_school() -> None:
+    forbid_outside_platoon("The Basic School", feature="Leaderboard")
+    forbid_outside_platoon(" the basic school ", feature="Calendar")
+
+    with pytest.raises(HTTPException) as raised:
+        forbid_outside_platoon("Personal notes", feature="Leaderboard")
+
+    assert raised.value.status_code == 404
+    assert raised.value.detail == "Leaderboard is only available in The Basic School."
 
 
 def test_observer_is_not_on_the_leaderboard() -> None:

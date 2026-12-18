@@ -23,11 +23,11 @@ from dataclasses import dataclass
 from app.llm_defaults import (
     GEMINI_31_PRO_MODEL,
     GEMINI_38_FLASH_MODEL,
-    GEMINI_4_ARGON_MODEL,
+    GEMINI_4_CARBON_MODEL,
     GPT_6_ASTRA_MODEL,
     GPT_6_LUNA_MODEL,
     GPT_6_SOL_MODEL,
-    HAIKU_45_MODEL,
+    HAIKU_55_MODEL,
     OPUS_55_MODEL,
     SONNET_55_MODEL,
 )
@@ -47,11 +47,12 @@ class CatalogModel:
 
 
 # Prices are USD per million tokens (standard on-demand, short context).
-# OpenAI GPT-6 Astra / GPT-6.1 Sol / GPT-6 Luna list prices are $10/$50, $2/$10, and $0.10/$0.50.
+# OpenAI GPT-6.3 Astra / GPT-6.2 Sol / GPT-6 Luna list prices are $8/$40, $2/$10, and $0.10/$0.50.
+# Haiku 5.5 publishes a floor of $0.10 / $0.50; higher effort can cost more.
 # Gemini 3.8 Flash uses introductory list prices through 2026-12-31
 # ($1.50 / $7.50 after that). Gemini 3.1 Pro is the <=200k-token rate;
 # prompts over 200k tokens are $4 / $18, which this single rate does not tier.
-# Gemini 4 Argon uses introductory rates through 2026-11-30 ($4 / $20 after that).
+# Gemini 4 Carbon is the standard rate. Argon was retired onto this id.
 MODEL_CATALOG: tuple[CatalogModel, ...] = (
     # --- Anthropic ---
     CatalogModel(
@@ -77,32 +78,32 @@ MODEL_CATALOG: tuple[CatalogModel, ...] = (
         output_per_million=10.00,
     ),
     CatalogModel(
-        model=HAIKU_45_MODEL,
+        model=HAIKU_55_MODEL,
         provider="anthropic",
-        display_name="Claude Haiku 4.5",
+        display_name="Claude Haiku 5.5",
         capability_tier=2,
         supports_reasoning=True,
-        reasoning_modes=("budget",),
-        context_window=200_000,
-        input_per_million=1.00,
-        output_per_million=5.00,
+        reasoning_modes=("adaptive",),
+        context_window=1_000_000,
+        input_per_million=0.10,
+        output_per_million=0.50,
     ),
     # --- OpenAI ---
     CatalogModel(
         model=GPT_6_ASTRA_MODEL,
         provider="openai",
-        display_name="GPT-6 Astra",
+        display_name="GPT-6.3 Astra",
         capability_tier=5,
         supports_reasoning=True,
         reasoning_modes=("effort",),
         context_window=1_050_000,
-        input_per_million=10.00,
-        output_per_million=50.00,
+        input_per_million=8.00,
+        output_per_million=40.00,
     ),
     CatalogModel(
         model=GPT_6_SOL_MODEL,
         provider="openai",
-        display_name="GPT-6.1 Sol",
+        display_name="GPT-6.2 Sol",
         capability_tier=3,
         supports_reasoning=True,
         reasoning_modes=("effort",),
@@ -145,15 +146,15 @@ MODEL_CATALOG: tuple[CatalogModel, ...] = (
         output_per_million=3.75,
     ),
     CatalogModel(
-        model=GEMINI_4_ARGON_MODEL,
+        model=GEMINI_4_CARBON_MODEL,
         provider="google",
-        display_name="Gemini 4 Argon",
+        display_name="Gemini 4 Carbon",
         capability_tier=5,
         supports_reasoning=True,
         reasoning_modes=("effort",),
         context_window=1_048_576,
-        input_per_million=2.00,
-        output_per_million=10.00,
+        input_per_million=4.00,
+        output_per_million=20.00,
     ),
 )
 

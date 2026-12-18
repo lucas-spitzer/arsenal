@@ -38,20 +38,22 @@ def test_tts_provider_for_model() -> None:
 def test_tts_catalog_ships_simba_eleven_sonic_and_gemini() -> None:
     models = {entry.model for entry in TTS_MODEL_CATALOG}
     assert models == {
-        "simba-3.2",
+        "simba-3.5",
         "eleven_v4",
         "eleven_v4_turbo",
         "sonic-3.6",
         "gemini-3.8-flash-tts",
         "gemini-3.8-flash-lite-tts",
     }
-    simba = get_tts_catalog_model("simba-3.2")
+    simba = get_tts_catalog_model("simba-3.5")
     eleven = get_tts_catalog_model("eleven_v4")
     turbo = get_tts_catalog_model("eleven_v4_turbo")
     sonic = get_tts_catalog_model("sonic-3.6")
     flash = get_tts_catalog_model("gemini-3.8-flash-tts")
     lite = get_tts_catalog_model("gemini-3.8-flash-lite-tts")
-    assert simba is not None and simba.price_per_million == 10.0
+    assert simba is not None and simba.price_per_million == 15.0
+    assert simba.display_name == "Simba 3.5"
+    assert simba.default_voice_id == "hugh_32"
     assert simba.capability_tier == 1
     assert eleven is not None and eleven.price_per_million == 100.0
     assert eleven.capability_tier == 5
@@ -89,7 +91,7 @@ def test_tts_list_prices_per_million_characters(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delenv("CARTESIA_PRICE_PER_CHARACTER", raising=False)
     monkeypatch.delenv("GOOGLE_TTS_PRICE_PER_CHARACTER", raising=False)
 
-    speechify = cost_speechify_usage(model="simba-3.2", character_count=1_000_000)
+    speechify = cost_speechify_usage(model="simba-3.5", character_count=1_000_000)
     eleven = cost_elevenlabs_usage(model="eleven_v3", character_count=1_000_000)
     cartesia = cost_tts_usage(
         provider="cartesia",
@@ -107,7 +109,7 @@ def test_tts_list_prices_per_million_characters(monkeypatch: pytest.MonkeyPatch)
         character_count=1_000_000,
     )
 
-    assert speechify["cost_usd"] == 10.0
+    assert speechify["cost_usd"] == 15.0
     assert eleven["cost_usd"] == 100.0
     assert cartesia["cost_usd"] == 50.0
     assert gemini["cost_usd"] == 18.0

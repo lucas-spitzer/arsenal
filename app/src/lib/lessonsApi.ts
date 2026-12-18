@@ -59,14 +59,14 @@ export interface LessonInput {
 
 const base = (workspaceId: string) => `/workspaces/${workspaceId}/lessons`
 
-export async function listLessons(workspaceId: string, phase?: Phase): Promise<Lesson[]> {
+export async function listLessons(workspaceId: string, phase?: Phase | null): Promise<Lesson[]> {
   return apiRequest<Lesson[]>(withPhase(base(workspaceId), phase))
 }
 
 export async function createLesson(
   workspaceId: string,
   payload: LessonInput & { objectives: LessonObjectiveInput[] },
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<Lesson> {
   return apiRequest<Lesson>(withPhase(base(workspaceId), phase), { method: 'POST', body: JSON.stringify(payload) })
 }

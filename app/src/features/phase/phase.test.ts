@@ -35,4 +35,8 @@ describe('phase choice', () => {
     expect(withPhase('/workspaces/ws/library', 'II')).toBe('/workspaces/ws/library?phase=II')
     expect(withPhase('/workspaces/ws/lessons?limit=1', 'I')).toBe('/workspaces/ws/lessons?limit=1&phase=I')
   })
+
+  it('leaves the path alone when the catalog is not split by phase', () => {
+    expect(withPhase('/workspaces/ws/library', null)).toBe('/workspaces/ws/library')
+  })
 })

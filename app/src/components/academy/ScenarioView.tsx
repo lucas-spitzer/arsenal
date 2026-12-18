@@ -33,7 +33,8 @@ export function ScenarioView({
 }) {
   const { activeWorkspace } = useWorkspace()
   const { scenarios: catalogScenarios } = useWorkspaceData()
-  const scenarios = useSignedVisuals(activeWorkspace?.id ?? null, 'scenario', catalogScenarios)
+  const signedScenarios = useSignedVisuals(activeWorkspace?.id ?? null, 'scenario', catalogScenarios)
+  const scenarios = signedScenarios.rows
   useEffect(() => {
     markAcademy('scenarios-open')
   }, [])
@@ -162,6 +163,10 @@ export function ScenarioView({
     ? libraryItems.find((item) => item.kind === 'scenario' && item.projectId === projectId)?.footer
     : null
 
+  const imageNote = signedScenarios.signError ? (
+    <p className="quiz__score-note">{signedScenarios.signError}</p>
+  ) : null
+
   const head = (
     <StudyHead
       eyebrow="Applied judgment"
@@ -178,6 +183,7 @@ export function ScenarioView({
     return (
       <section className="study-session">
         {head}
+        {imageNote}
         <div className="quiz quiz--result">
           <p className="quiz__score">All scenarios reviewed</p>
           <p className="quiz__score-note">
@@ -194,6 +200,7 @@ export function ScenarioView({
   return (
     <section className="study-session">
       {head}
+      {imageNote}
 
       {scenario ? (
         <>

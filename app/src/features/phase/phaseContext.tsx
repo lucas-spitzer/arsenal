@@ -1,9 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { isPlatoonWorkspace } from '../auth/access'
 import { useAuth } from '../auth/authContext'
+import { useWorkspace } from '../workspace/workspaceContext'
 import { phaseAfterLogin, storePhase, type Phase } from './phase'
 
 interface PhaseContextValue {
-  phase: Phase
+  /** Null outside The Basic School. Those workspaces use the whole catalog. */
+  phase: Phase | null
   setPhase: (phase: Phase) => void
 }
 
@@ -11,6 +14,8 @@ const PhaseContext = createContext<PhaseContextValue | undefined>(undefined)
 
 export function PhaseProvider({ children }: { children: ReactNode }) {
   const { approvedUser } = useAuth()
+  const { activeWorkspace } = useWorkspace()
+  const platoonWorkspace = isPlatoonWorkspace(activeWorkspace?.name)
   const [phase, setPhaseState] = useState<Phase>(() => {
     const next = phaseAfterLogin(approvedUser?.role)
     if (next === 'II' && approvedUser?.role === 'observer') storePhase('II')
@@ -32,13 +37,13 @@ export function PhaseProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<PhaseContextValue>(
     () => ({
-      phase,
+      phase: platoonWorkspace ? phase : null,
       setPhase: (next) => {
         storePhase(next)
         setPhaseState(next)
       },
     }),
-    [phase],
+    [phase, platoonWorkspace],
   )
 
   return <PhaseContext.Provider value={value}>{children}</PhaseContext.Provider>

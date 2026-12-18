@@ -5,7 +5,7 @@ export interface NdrSegment {
   source_id: string
   workspace_id: string
   sequence_index: number
-  kind: 'heading' | 'paragraph' | 'list_item' | 'table' | 'caption'
+  kind: 'heading' | 'paragraph' | 'list_item' | 'table' | 'caption' | 'figure'
   text: string
   md?: string | null
   locator: Record<string, unknown>

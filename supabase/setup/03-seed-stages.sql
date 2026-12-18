@@ -754,6 +754,17 @@ values
     '{"type":"object","properties":{"study_material_id":{"type":"string"},"component_count":{"type":"integer"}}}'::jsonb,
     '{"type":"object","properties":{"sections":{"type":"integer"},"issues":{"type":"array"}}}'::jsonb,
     '{"system":"Arrange existing components inside fixed template sections.","user_template":"Lay out study material {{study_material_id}}."}'::jsonb
+  ),
+  (
+    'restyle-figures',
+    '1.0',
+    'intellex',
+    'Restyle Figures',
+    'Crop each captioned figure from the source PDF and redraw it in the Arsenal study-figure style. A failed redraw keeps the crop.',
+    array['text', 'image'],
+    '{"type":"object","properties":{"source_id":{"type":"string"},"chapter_count":{"type":"integer"}}}'::jsonb,
+    '{"type":"object","properties":{"restyled":{"type":"integer"},"fallback":{"type":"integer"},"cropped":{"type":"integer"}}}'::jsonb,
+    '{"system":"Copy the printed figure and apply the Arsenal study-figure style. Keep every label.","user_template":"Restyle figures for source {{source_id}}."}'::jsonb
   )
 on conflict (stage_id, version) do update
 set

@@ -1,7 +1,20 @@
 from typing import Any
 
 from app.phase import phase_filter
+from app.postgrest_filters import PostgrestFilterError, canonical_uuids
 from app.services.supabase_rest import SupabaseRestClient
+
+
+class AssessmentIdError(ValueError):
+    """A caller sent an assessment id that is not a UUID."""
+
+
+def uuid_ids(ids: list[str]) -> list[str]:
+    """Canonical UUID strings. Rejects anything that could change a PostgREST filter."""
+    try:
+        return canonical_uuids(ids)
+    except PostgrestFilterError as exc:
+        raise AssessmentIdError("Assessment id must be a UUID.") from exc
 
 
 class AssessmentRepository:
@@ -65,11 +78,12 @@ class AssessmentRepository:
     ) -> list[dict[str, Any]]:
         if not quiz_ids:
             return []
+        safe_ids = uuid_ids(quiz_ids)
         return await self.db.select_many(
             "quizzes",
             filters={
                 "workspace_id": f"eq.{workspace_id}",
-                "id": f"in.({','.join(quiz_ids)})",
+                "id": f"in.({','.join(safe_ids)})",
             },
         )
 
@@ -81,11 +95,12 @@ class AssessmentRepository:
     ) -> list[dict[str, Any]]:
         if table not in {"flashcards", "quizzes", "scenarios"} or not ids:
             return []
+        safe_ids = uuid_ids(ids)
         return await self.db.select_many(
             table,
             filters={
                 "workspace_id": f"eq.{workspace_id}",
-                "id": f"in.({','.join(ids)})",
+                "id": f"in.({','.join(safe_ids)})",
             },
             columns="id,visual",
             limit=len(ids),

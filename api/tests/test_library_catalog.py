@@ -2,9 +2,15 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-from app.repositories.wiki_entries import WIKI_ENTRY_LIST_COLUMNS, WikiEntryRepository
+import pytest
+
+from app.models.assessment import FlashcardResponse, QuizResponse, ScenarioResponse
 from app.models.auth import CurrentUser
+from app.models.library import LibraryCatalogResponse
+from app.repositories.assessments import AssessmentIdError, AssessmentRepository
+from app.repositories.wiki_entries import WIKI_ENTRY_LIST_COLUMNS, WikiEntryRepository
 from app.routers.assessments import (
+    catalog_for_reader,
     list_every_quiz,
     load_library_catalog,
     router,
@@ -343,3 +349,109 @@ def _quiz(index: int) -> dict[str, Any]:
         "origin": {"source": "lesson_practice"},
         "created_at": NOW,
     }
+
+
+def test_student_catalog_omits_answer_keys() -> None:
+    quiz = QuizResponse.model_validate(
+        {
+            **_quiz(0),
+            "production_run_id": None,
+            "stage_run_id": None,
+            "explanation": "The largest MAGTF.",
+            "answer_pool": {"correct": ["A"], "distractors": []},
+            "evaluation_criteria": ["name the force"],
+        }
+    )
+    scenario = ScenarioResponse.model_validate(
+        {
+            "id": "sc-1",
+            "workspace_id": "ws-1",
+            "source_id": None,
+            "production_run_id": None,
+            "stage_run_id": None,
+            "title": "Ambush",
+            "prompt": "What do you do?",
+            "context": None,
+            "evaluation_criteria": ["seek cover"],
+            "rubric": {"pass": "seeks cover"},
+            "difficulty": "medium",
+            "citations": [],
+            "origin": {},
+            "created_at": NOW,
+        }
+    )
+    flashcard = FlashcardResponse.model_validate(
+        {
+            "id": "card-1",
+            "workspace_id": "ws-1",
+            "source_id": None,
+            "production_run_id": None,
+            "stage_run_id": None,
+            "front": "MEF",
+            "back": "Marine Expeditionary Force",
+            "difficulty": "easy",
+            "tags": [],
+            "citations": [],
+            "origin": {},
+            "created_at": NOW,
+        }
+    )
+    catalog = LibraryCatalogResponse(
+        sources=[],
+        artifacts=[],
+        wiki_entries=[],
+        flashcards=[flashcard],
+        quizzes=[quiz],
+        scenarios=[scenario],
+        knowledge_titles=[],
+    )
+    student = CurrentUser(id="student-1", email="s@example.com", role="student")
+    hidden = catalog_for_reader(catalog, student)
+    assert hidden.flashcards == []
+    assert hidden.quizzes[0].question == "Question"
+    assert hidden.quizzes[0].options == ["A", "B"]
+    assert hidden.quizzes[0].explanation == "The largest MAGTF."
+    assert hidden.quizzes[0].correct_answer == ""
+    assert hidden.quizzes[0].answer_pool == {}
+    assert hidden.quizzes[0].evaluation_criteria == []
+    assert hidden.scenarios[0].prompt == "What do you do?"
+    assert hidden.scenarios[0].evaluation_criteria == []
+    assert hidden.scenarios[0].rubric is None
+
+    admin = CurrentUser(id="admin-1", email="a@example.com", role="admin")
+    kept = catalog_for_reader(catalog, admin)
+    assert kept.flashcards[0].back == "Marine Expeditionary Force"
+    assert kept.quizzes[0].correct_answer == "A"
+    assert kept.scenarios[0].rubric == {"pass": "seeks cover"}
+
+
+def test_id_lookup_rejects_a_non_uuid_before_querying() -> None:
+    class Database:
+        def __init__(self) -> None:
+            self.called = False
+
+        async def select_many(self, table: str, **kwargs: Any) -> list[dict[str, Any]]:
+            self.called = True
+            return []
+
+    database = Database()
+    repository = AssessmentRepository(database)  # type: ignore[arg-type]
+    with pytest.raises(AssessmentIdError):
+        asyncio.run(repository.list_visuals_by_ids("quizzes", "ws-1", ["not-a-uuid"]))
+    assert database.called is False
+
+    quiz_id = "11111111-1111-4111-8111-111111111111"
+
+    class Recording:
+        filters: dict[str, str] = {}
+
+        async def select_many(self, table: str, **kwargs: Any) -> list[dict[str, Any]]:
+            assert table == "quizzes"
+            self.filters = kwargs["filters"]
+            return []
+
+    recording = Recording()
+    asyncio.run(
+        AssessmentRepository(recording).list_quizzes_by_ids("ws-1", [quiz_id.upper()])  # type: ignore[arg-type]
+    )
+    assert recording.filters["id"] == f"in.({quiz_id})"

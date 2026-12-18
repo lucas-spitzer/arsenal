@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.phase import phase_filter
+from app.postgrest_filters import in_uuids
 from app.services.supabase_rest import SupabaseRestClient
 
 # PostgREST returns at most this many rows per request.
@@ -136,7 +137,7 @@ class WikiEntryRepository:
             rows.extend(
                 await self.db.select_many(
                     "wiki_entries",
-                    filters={"id": f"in.({','.join(chunk)})"},
+                    filters={"id": in_uuids(chunk)},
                     limit=len(chunk),
                 ),
             )

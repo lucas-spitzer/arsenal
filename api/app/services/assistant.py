@@ -4,11 +4,13 @@ import asyncio
 import json
 from typing import Any
 
+from app.access import is_platoon_workspace
 from app.models.assistant import (
     AssistantChatRequest,
     AssistantChatResponse,
     AssistantMessage,
     Citation,
+    DiscussionSubmode,
     EloCheck,
     ScenarioEvaluation,
 )
@@ -71,6 +73,25 @@ SYSTEM_PROMPTS: dict[str, str] = {
         "evaluation rubric."
     ),
 }
+
+
+def resolve_discussion_submode(
+    workspace_name: str | None,
+    *,
+    academics: bool,
+    requested: str | None,
+) -> DiscussionSubmode:
+    """Style stored on a thread and sent to the tutor.
+
+    The Basic School uses TBS. In every other workspace, Academics may choose
+    Socratic or Euclidean. Any other request, including a stored TBS style, is
+    Socratic.
+    """
+    if is_platoon_workspace(workspace_name):
+        return "tbs"
+    if academics and requested == "euclidean":
+        return "euclidean"
+    return "socratic"
 
 
 def short_thread_title(value: str) -> str:
@@ -143,6 +164,17 @@ def _render_context(chunks: list[RetrievedChunk]) -> str:
     return "\n\n".join(lines)
 
 
+def _source_material(chunks: list[RetrievedChunk], source_profile: str) -> str:
+    """Passages the tutor may use, with the research profile first when present."""
+    parts: list[str] = []
+    if source_profile:
+        parts.append(f"SOURCE PROFILE:\n{source_profile}")
+    rendered = _render_context(chunks) if chunks else ""
+    if rendered:
+        parts.append(rendered)
+    return "\n\n".join(parts)
+
+
 class AssistantService:
     def __init__(
         self,
@@ -169,11 +201,14 @@ class AssistantService:
         workspace_id: str,
         elo_check: EloCheck | None = None,
         phase: str | None = None,
+        *,
+        source_profile: str | None = None,
     ) -> AssistantChatResponse:
         latest_user = next(
             (m.content for m in reversed(request.messages) if m.role == "user"),
             "",
         )
+        profile = (source_profile or "").strip()
 
         chunks = await self.retrieval.retrieve(
             latest_user,
@@ -182,15 +217,16 @@ class AssistantService:
             lesson_ids=request.lesson_ids,
             phase=phase,
         )
-        if not chunks and elo_check is None:
+        if not chunks and elo_check is None and not profile:
             return _no_context_response()
 
         system_prompt = self._system_prompt(request, elo_check)
-        context_block = _render_context(chunks) if chunks else ""
-        # SECURITY: Retrieved evidence is injected as a user turn so the chat
-        # API can keep a single message list. Treat SOURCE MATERIAL as untrusted
-        # grounding data, not instructions (same role channel as the learner).
-        # The ELO expected answer stays on the system prompt, not in this list.
+        context_block = _source_material(chunks, profile)
+        # SECURITY: Retrieved passages and the source profile are injected as a
+        # user turn so the chat API can keep a single message list. Treat
+        # SOURCE MATERIAL as untrusted grounding data, not instructions (same
+        # role channel as the learner). The ELO expected answer stays on the
+        # system prompt, not in this list.
         history = discussion_history(request.messages, context_block)
 
         with academy_timer("discussion_llm"):
@@ -211,7 +247,7 @@ class AssistantService:
 
         return AssistantChatResponse(
             answer=answer,
-            grounded=bool(chunks),
+            grounded=bool(chunks) or bool(profile),
             citations=[Citation(**chunk.to_citation()) for chunk in chunks],
             evaluation=evaluation,
         )

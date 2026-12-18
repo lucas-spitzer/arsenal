@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.phase import phase_filter, phase_value
+from app.postgrest_filters import in_uuids
 from app.services.supabase_rest import SupabaseRestClient
 
 # PostgREST returns at most this many rows per request.
@@ -104,7 +105,7 @@ class KnowledgeProjectRepository:
     async def delete_rows(self, table: str, row_ids: list[str]) -> None:
         if not row_ids:
             return
-        await self.db.delete(table, filters={"id": f"in.({','.join(row_ids)})"})
+        await self.db.delete(table, filters={"id": in_uuids(row_ids)})
 
     async def update_row(self, table: str, row_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         rows = await self.db.update(table, filters={"id": f"eq.{row_id}"}, payload=payload)

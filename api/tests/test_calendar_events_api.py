@@ -136,6 +136,25 @@ class FakeCompletionRepo:
         ]
 
 
+def test_calendar_is_limited_to_the_basic_school() -> None:
+    other = _workspace().model_copy(update={"name": "Personal notes"})
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(
+            list_calendar_events(  # type: ignore[arg-type]
+                other,
+                _user(),
+                FakeCalendarRepo(),
+                FakeCompletionRepo(),
+                None,
+                None,
+            )
+        )
+
+    assert raised.value.status_code == 404
+    assert raised.value.detail == "Calendar is only available in The Basic School."
+
+
 def test_list_passes_date_range() -> None:
     repo = FakeCalendarRepo(rows=[_row()])
     completions = FakeCompletionRepo()

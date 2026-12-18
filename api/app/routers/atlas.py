@@ -1,13 +1,13 @@
 import logging
 import time
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from app.access import forbid_outside_platoon
 from app.config import Settings, get_settings
 from app.dependencies.auth import require_approved_user
 from app.dependencies.phase import read_phase
-from app.phase import Phase
 from app.dependencies.services import get_atlas_service, get_supabase_storage_client
 from app.dependencies.workspace import require_workspace
 from app.models.atlas import (
@@ -26,9 +26,10 @@ from app.models.atlas import (
     PracticeAnswerRequest,
     QuestionProgressCount,
 )
-from app.perf import academy_timer
 from app.models.auth import CurrentUser
 from app.models.workspace import WorkspaceResponse
+from app.perf import academy_timer
+from app.phase import Phase
 from app.routers.assessments import with_signed_visuals
 from app.services.atlas import AtlasError, AtlasService
 from app.services.supabase_storage import SupabaseStorageClient
@@ -40,7 +41,7 @@ Storage = Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def _raise(exc: AtlasError) -> None:
+def _raise(exc: AtlasError) -> NoReturn:
     raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
@@ -77,7 +78,6 @@ async def start_exam(
         )
     except AtlasError as exc:
         _raise(exc)
-        raise
     return await _with_question_images(attempt, storage, settings)
 
 
@@ -99,7 +99,6 @@ async def submit_exam_answer(
         )
     except AtlasError as exc:
         _raise(exc)
-        raise
     finally:
         logger.debug("atlas answer graded in %.0f ms", (time.perf_counter() - started) * 1000)
 
@@ -117,7 +116,6 @@ async def complete_exam(
         attempt = await atlas.complete_exam(user=user, workspace_id=workspace.id, attempt_id=attempt_id)
     except AtlasError as exc:
         _raise(exc)
-        raise
     return await _with_question_images(attempt, storage, settings)
 
 
@@ -132,7 +130,6 @@ async def submit_practice_answer(
         return await atlas.submit_practice_answer(user=user, workspace_id=workspace.id, payload=payload)
     except AtlasError as exc:
         _raise(exc)
-        raise
 
 
 @router.get("/access", response_model=AtlasAccessResponse)
@@ -160,7 +157,11 @@ async def atlas_me(
 ) -> AtlasMeResponse:
     with academy_timer("atlas_me"):
         try:
-            return await atlas.me(user=user, workspace_id=workspace.id)
+            return await atlas.me(
+                user=user,
+                workspace_id=workspace.id,
+                workspace_name=workspace.name,
+            )
         except AtlasError as exc:
             _raise(exc)
             raise
@@ -190,7 +191,6 @@ async def atlas_dashboard(
         )
     except AtlasError as exc:
         _raise(exc)
-        raise
 
 
 @router.get("/leaderboard", response_model=LeaderboardResponse)
@@ -199,11 +199,13 @@ async def leaderboard(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
+    phase: Annotated[Phase | None, Depends(read_phase)] = None,
 ) -> LeaderboardResponse:
+    forbid_outside_platoon(workspace.name, feature="Leaderboard")
     response.headers["Cache-Control"] = "no-store"
     with academy_timer("atlas_leaderboard") as marks:
         try:
-            board = await atlas.leaderboard(user=user, workspace_id=workspace.id)
+            board = await atlas.leaderboard(user=user, workspace_id=workspace.id, phase=phase)
         except AtlasError as exc:
             _raise(exc)
             raise
@@ -217,11 +219,11 @@ async def get_competition(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> CompetitionSettingsResponse:
+    forbid_outside_platoon(workspace.name, feature="Leaderboard")
     try:
         return await atlas.get_competition(user=user, workspace_id=workspace.id)
     except AtlasError as exc:
         _raise(exc)
-        raise
 
 
 @router.patch("/competition", response_model=CompetitionSettingsResponse)
@@ -231,11 +233,11 @@ async def update_competition(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> CompetitionSettingsResponse:
+    forbid_outside_platoon(workspace.name, feature="Leaderboard")
     try:
         return await atlas.update_competition(user=user, workspace_id=workspace.id, payload=payload)
     except AtlasError as exc:
         _raise(exc)
-        raise
 
 
 @router.post("/competition/finalize", response_model=CompetitionSettingsResponse)
@@ -244,11 +246,11 @@ async def finalize_competition(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> CompetitionSettingsResponse:
+    forbid_outside_platoon(workspace.name, feature="Leaderboard")
     try:
         return await atlas.finalize_competition(user=user, workspace_id=workspace.id)
     except AtlasError as exc:
         _raise(exc)
-        raise
 
 
 @router.get("/platoon", response_model=PlatoonDashboardResponse)
@@ -257,8 +259,8 @@ async def platoon_dashboard(
     user: Annotated[CurrentUser, Depends(require_approved_user)],
     atlas: Annotated[AtlasService, Depends(get_atlas_service)],
 ) -> PlatoonDashboardResponse:
+    forbid_outside_platoon(workspace.name, feature="Leaderboard")
     try:
         return await atlas.platoon_dashboard(user=user, workspace_id=workspace.id)
     except AtlasError as exc:
         _raise(exc)
-        raise

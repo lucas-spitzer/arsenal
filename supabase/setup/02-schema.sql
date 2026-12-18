@@ -216,7 +216,7 @@ create table public.ndr_segments (
   embedded_at timestamptz,
   created_at timestamptz not null default now(),
   constraint ndr_segments_kind_check
-    check (kind in ('heading', 'paragraph', 'list_item', 'table', 'caption')),
+    check (kind in ('heading', 'paragraph', 'list_item', 'table', 'caption', 'figure')),
   constraint ndr_segments_source_sequence_key
     unique (source_id, sequence_index)
 );
@@ -817,6 +817,7 @@ create table public.discussion_messages (
   role text not null,
   content text not null,
   citations jsonb not null default '[]',
+  visual jsonb,
   created_at timestamptz not null default now(),
   constraint discussion_messages_role_check
     check (role in ('user', 'assistant'))
@@ -1162,6 +1163,14 @@ create index quizzes_lesson_id_idx on public.quizzes (lesson_id);
 -- An ELO discussion stores the wiki question. The expected answer stays on the entry.
 alter table public.discussion_threads
   add column wiki_entry_id uuid references public.wiki_entries (id) on delete set null;
+
+-- All sources searches every document in the thread's phase. It cannot also pin one book.
+alter table public.discussion_threads
+  add column all_sources boolean not null default false;
+
+alter table public.discussion_threads
+  add constraint discussion_threads_all_sources_check
+  check (all_sources = false or source_id is null);
 
 -- Academy catalog and discussion lists filter workspace_id together with phase.
 create index sources_workspace_phase_idx on public.sources (workspace_id, phase);

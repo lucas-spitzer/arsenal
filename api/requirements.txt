@@ -14,5 +14,6 @@ redis
 rq
 uvicorn[standard]
 pytest
+hypothesis
 llama-cloud
 playwright

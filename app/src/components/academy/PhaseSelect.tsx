@@ -14,7 +14,7 @@ export function PhaseSelect() {
       <span className="lib__select-label">Phase</span>
       <select
         aria-label="Phase"
-        value={phase}
+        value={phase ?? 'II'}
         onChange={(event) => {
           const next = event.target.value
           if (next === 'I' || next === 'II') setPhase(next)

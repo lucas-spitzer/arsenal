@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -103,11 +104,11 @@ class RetrievalService:
                 max(self.lesson_count, FOCUSED_LESSON_COUNT) if lesson_ids else self.lesson_count
             )
 
-            async def timed(name: str, awaitable: Any) -> Any:
+            async def timed[T](name: str, awaitable: Awaitable[T]) -> T:
                 started = time.perf_counter()
-                result = await awaitable
+                value = await awaitable
                 marks.set(**{name: round((time.perf_counter() - started) * 1000)})
-                return result
+                return value
 
             # Lesson material is searched even when source_ids narrows the books.
             segment_rows, wiki_rows, lesson_rows = await asyncio.gather(

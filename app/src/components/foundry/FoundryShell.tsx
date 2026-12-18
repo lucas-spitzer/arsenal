@@ -14,7 +14,8 @@ import {
 import { useAtlas } from '../../features/atlas/atlasContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { PhaseSelect } from '../academy/PhaseSelect'
-import { isAdminAccess } from '../../features/auth/access'
+import { isAdminAccess, isPlatoonWorkspace } from '../../features/auth/access'
+import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { signOut } from '../../features/auth/authService'
 import { useAuth } from '../../features/auth/authContext'
 import { useAcademyMobile } from '../../hooks/useAcademyMobile'
@@ -98,9 +99,12 @@ export function FoundryShell() {
   const [shell, setShell] = useState<ShellState>(readShellState)
   const { mode, foundryPage, academyPage, academyScope } = shell
   const { approvedUser, user } = useAuth()
+  const { activeWorkspace } = useWorkspace()
   const { studentAccess } = useAtlas()
   const { phase } = usePhase()
   const isAdmin = isAdminAccess(approvedUser?.role)
+  const platoonWorkspace = isPlatoonWorkspace(activeWorkspace?.name)
+  const academyPhase = phase ?? 'I'
   const displayEmail =
     approvedUser?.name ?? approvedUser?.email ?? user?.email ?? 'Signed in'
 
@@ -148,8 +152,8 @@ export function FoundryShell() {
     ? 'reader'
     : routedLessonId
       ? 'objectives'
-      : academyPageForRole(academyPage, isAdmin, studentAccess, phase)
-  const academyNavItems = academyRailForRole(isAdmin, studentAccess, phase)
+      : academyPageForRole(academyPage, isAdmin, studentAccess, academyPhase, platoonWorkspace)
+  const academyNavItems = academyRailForRole(isAdmin, studentAccess, academyPhase, platoonWorkspace)
   const navItems = isAcademy ? academyNavItems : railItems
   const activePage = isAcademy ? activeAcademyPage : foundryPage
 
@@ -169,7 +173,7 @@ export function FoundryShell() {
     }
     if (isAcademy) {
       setAcademyScope(emptyAcademyScope) // rail navigation clears any open-from-Library scope
-      setAcademyPage(academyPageForRole(id as AcademyPage, isAdmin, studentAccess, phase))
+      setAcademyPage(academyPageForRole(id as AcademyPage, isAdmin, studentAccess, academyPhase, platoonWorkspace))
     } else {
       setFoundryPage(id as FoundryPage)
     }
@@ -179,7 +183,7 @@ export function FoundryShell() {
   const openAcademy = (page: AcademyPage, scope: AcademyScope) => {
     if (isRouted) navigate('/app', { replace: true })
     setMode('academy')
-    const nextPage = academyPageForRole(page, isAdmin, studentAccess, phase)
+    const nextPage = academyPageForRole(page, isAdmin, studentAccess, academyPhase, platoonWorkspace)
     setAcademyScope(nextPage === page ? scope : emptyAcademyScope)
     setAcademyPage(nextPage)
   }
@@ -247,9 +251,11 @@ export function FoundryShell() {
       )}
 
       <div className="as-console__main">
-        <div className={`as-console__phasebar${isAcademy ? ' as-console__phasebar--light' : ''}`}>
-          <PhaseSelect />
-        </div>
+        {platoonWorkspace ? (
+          <div className={`as-console__phasebar${isAcademy ? ' as-console__phasebar--light' : ''}`}>
+            <PhaseSelect />
+          </div>
+        ) : null}
         {isAcademy ? (
           <AcademyContent
             page={activeAcademyPage}

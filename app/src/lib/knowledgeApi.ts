@@ -169,7 +169,7 @@ function json<TResponse>(path: string, method: string, body?: unknown): Promise<
 
 export function listKnowledgeProjects(
   workspaceId: string,
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<KnowledgeProjectSummary[]> {
   return apiRequest(withPhase(`/workspaces/${workspaceId}/knowledge-projects`, phase))
 }
@@ -190,7 +190,7 @@ export type KnowledgeHome =
 export function createKnowledgeProject(
   workspaceId: string,
   input: { title: string; files: File[]; home: KnowledgeHome },
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<KnowledgeProjectDetail> {
   const form = new FormData()
   form.set('title', input.title)

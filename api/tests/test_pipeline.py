@@ -18,6 +18,7 @@ def test_build_pipeline_always_includes_intellex_steps() -> None:
         "normalize-document",
         "trim-document-boundaries",
         "structure-document",
+        "restyle-figures",
         "chunk",
         "source-research",
     ]

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../features/auth/authContext'
+import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { markAcademy } from '../../lib/academyPerf'
 import { getLeaderboard, type Leaderboard } from '../../lib/atlasApi'
@@ -10,6 +11,7 @@ import { StudyHead } from './StudySessionChrome'
 
 export function LeaderboardView() {
   const { activeWorkspace } = useWorkspace()
+  const { phase } = usePhase()
   const { approvedUser, user } = useAuth()
   const [board, setBoard] = useState<Leaderboard | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -22,7 +24,7 @@ export function LeaderboardView() {
     let latest = 0
     const load = () => {
       const request = ++latest
-      void getLeaderboard(workspaceId)
+      void getLeaderboard(workspaceId, phase)
         .then((next) => {
           if (!cancelled && request === latest) {
             setBoard(next)
@@ -42,7 +44,7 @@ export function LeaderboardView() {
       cancelled = true
       unsubscribe()
     }
-  }, [workspaceId])
+  }, [workspaceId, phase])
 
   const selfName = approvedUser?.name ?? approvedUser?.email ?? user?.email ?? ''
 
@@ -51,7 +53,11 @@ export function LeaderboardView() {
       <StudyHead
         eyebrow="Atlas Points"
         title="Leaderboard"
-        description="Platoon standings for the Academic Challenge. Lifetime Atlas Points decide the order."
+        description={
+          phase === 'II'
+            ? 'Phase II standings. Atlas Points from this phase decide the order.'
+            : 'Platoon standings for the Academic Challenge. Lifetime Atlas Points decide the order.'
+        }
       />
 
       {error ? <p className="lib__empty">{error}</p> : null}
@@ -63,7 +69,7 @@ export function LeaderboardView() {
 
       {board ? (
         <>
-          {board.finalized ? (
+          {phase === 'II' ? null : board.finalized ? (
             <p className="ldr__frozen">
               Challenge closed. Final standings. Points earned after 2200 still count on your profile.
             </p>

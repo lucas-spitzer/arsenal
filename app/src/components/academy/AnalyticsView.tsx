@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isAdminAccess, isObserverAccess } from '../../features/auth/access'
+import { isAdminAccess, isObserverAccess, isPlatoonWorkspace } from '../../features/auth/access'
 import { useAuth } from '../../features/auth/authContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -42,14 +42,15 @@ export function AnalyticsView() {
   const { approvedUser } = useAuth()
   const isAdmin = isAdminAccess(approvedUser?.role)
   const isObserver = isObserverAccess(approvedUser?.role)
+  const platoonWorkspace = isPlatoonWorkspace(activeWorkspace?.name)
   const workspaceId = activeWorkspace?.id ?? null
 
   const [studentId, setStudentId] = useState('')
   const [subject, setSubject] = useState(ALL_SUBJECTS)
   const [roster, setRoster] = useState<LeaderboardEntry[]>([])
   const [rosterState, setRosterState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const audience = isObserver ? PLATOON : studentId
-  const showPlatoonExam = audience === PLATOON
+  const audience = isObserver && platoonWorkspace ? PLATOON : studentId
+  const showPlatoonExam = platoonWorkspace && audience === PLATOON
   const [loaded, setLoaded] = useState<{ key: string; dashboard: Dashboard } | null>(null)
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null)
   const [practicing, setPracticing] = useState<DashboardWeakQuestion | null>(null)
@@ -66,7 +67,7 @@ export function AnalyticsView() {
   const error = failure?.key === requestKey ? failure.message : null
 
   useEffect(() => {
-    if (!workspaceId || (!isAdmin && !showPlatoonExam)) return
+    if (!workspaceId || !platoonWorkspace || (!isAdmin && !showPlatoonExam)) return
     let cancelled = false
     getLeaderboard(workspaceId)
       .then((board) => {
@@ -84,7 +85,7 @@ export function AnalyticsView() {
     return () => {
       cancelled = true
     }
-  }, [workspaceId, isAdmin, showPlatoonExam])
+  }, [workspaceId, isAdmin, showPlatoonExam, platoonWorkspace])
 
   useEffect(() => {
     if (!workspaceId || showPlatoonExam) return
@@ -240,7 +241,7 @@ export function AnalyticsView() {
       />
 
       <div className="anl__toolbar">
-        {isAdmin ? (
+        {isAdmin && platoonWorkspace ? (
           <label className="lib__select">
             <span className="lib__select-label">Student</span>
             <select

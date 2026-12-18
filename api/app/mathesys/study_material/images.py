@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.llm_defaults import (
     GEMINI_3_PRO_IMAGE_MODEL,
     GEMINI_NANO_BANANA_21_MODEL,
+    GEMINI_NANO_BANANA_3_MODEL,
     GROK_IMAGINE_IMAGE_2_MODEL,
     OPENAI_IMAGE_FLARE_25_MODEL,
     OPENAI_IMAGE_FLARE_MODEL,
@@ -30,7 +31,11 @@ IMAGE_MODELS: dict[str, tuple[str, ...]] = {
         OPENAI_IMAGE_FLARE_25_MODEL,
         OPENAI_IMAGE_SUNBURST_25_MODEL,
     ),
-    "google": (GEMINI_NANO_BANANA_21_MODEL, GEMINI_3_PRO_IMAGE_MODEL),
+    "google": (
+        GEMINI_NANO_BANANA_3_MODEL,
+        GEMINI_NANO_BANANA_21_MODEL,
+        GEMINI_3_PRO_IMAGE_MODEL,
+    ),
     "xai": (GROK_IMAGINE_IMAGE_2_MODEL,),
 }
 ASPECT_RATIOS = ("auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16")
@@ -94,9 +99,15 @@ def openai_pixel_size(aspect_ratio: str, resolution: str) -> str:
     return sizes.get(aspect_ratio, sizes["1:1"])
 
 
+_GOOGLE_THINKING_MODELS = frozenset(
+    {GEMINI_NANO_BANANA_3_MODEL, GEMINI_NANO_BANANA_21_MODEL}
+)
+
+
 def google_sizes_for_model(model: str) -> tuple[str, ...]:
-    """Resolutions this Google image model accepts. Neither current model offers 0.5K."""
+    """Resolutions this Google image model accepts. Current models offer 1K, 2K, and 4K."""
     sizes = {
+        GEMINI_NANO_BANANA_3_MODEL: GOOGLE_PRO_SIZES,
         GEMINI_NANO_BANANA_21_MODEL: GOOGLE_PRO_SIZES,
         GEMINI_3_PRO_IMAGE_MODEL: GOOGLE_PRO_SIZES,
     }
@@ -119,6 +130,10 @@ def image_control_catalog() -> dict[str, Any]:
     return {
         "openai": openai,
         "google": {
+            GEMINI_NANO_BANANA_3_MODEL: {
+                "qualities": list(GOOGLE_THINKING_LEVELS),
+                "resolutions": list(GOOGLE_PRO_SIZES),
+            },
             GEMINI_NANO_BANANA_21_MODEL: {
                 "qualities": list(GOOGLE_THINKING_LEVELS),
                 "resolutions": list(GOOGLE_PRO_SIZES),
@@ -143,7 +158,7 @@ def stage_image_options(provider: str, model: str) -> tuple[tuple[str, ...], str
     """
     normalized = (provider or "").strip().lower()
     if normalized == "google":
-        if model == GEMINI_NANO_BANANA_21_MODEL:
+        if model in _GOOGLE_THINKING_MODELS:
             return GOOGLE_THINKING_LEVELS, DEFAULT_GOOGLE_THINKING
         return (), ""
     if normalized == "xai":
@@ -294,7 +309,9 @@ class GoogleImageClient:
         if image_size not in allowed_sizes:
             image_size = DEFAULT_GOOGLE_IMAGE_SIZE
         thinking_level = request.thinking_level if request.thinking_level in GOOGLE_THINKING_LEVELS else None
-        send_thinking = self.model == GEMINI_NANO_BANANA_21_MODEL and thinking_level in GOOGLE_THINKING_LEVELS
+        send_thinking = (
+            self.model in _GOOGLE_THINKING_MODELS and thinking_level in GOOGLE_THINKING_LEVELS
+        )
         contents: list[Any] = [
             types.Part.from_bytes(data=item.content, mime_type=item.mime_type)
             for item in request.references
@@ -552,7 +569,7 @@ def resolve_image_settings(
     elif image_size not in GOOGLE_FLASH_SIZES:
         image_size = DEFAULT_GOOGLE_IMAGE_SIZE
     explicit_thinking = str(raw.get("thinking_level") or "").strip().lower()
-    if provider == "google" and model == GEMINI_NANO_BANANA_21_MODEL:
+    if provider == "google" and model in _GOOGLE_THINKING_MODELS:
         if explicit_thinking:
             thinking_level = (
                 explicit_thinking

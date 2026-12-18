@@ -170,7 +170,7 @@ export async function getDashboard(
     subjectKind?: SubjectKind | null
     subjectId?: string | null
     tz?: string | null
-    phase?: Phase
+    phase?: Phase | null
   } = {},
 ): Promise<Dashboard> {
   const params = new URLSearchParams()
@@ -202,8 +202,10 @@ export async function getAtlasMe(workspaceId: string): Promise<AtlasMe> {
   return apiRequest<AtlasMe>(`/workspaces/${workspaceId}/atlas/me`)
 }
 
-export async function getLeaderboard(workspaceId: string): Promise<Leaderboard> {
-  return apiRequest<Leaderboard>(`/workspaces/${workspaceId}/atlas/leaderboard`, { cache: 'no-store' })
+export async function getLeaderboard(workspaceId: string, phase?: Phase | null): Promise<Leaderboard> {
+  return apiRequest<Leaderboard>(withPhase(`/workspaces/${workspaceId}/atlas/leaderboard`, phase), {
+    cache: 'no-store',
+  })
 }
 
 export async function startExam(
@@ -213,7 +215,7 @@ export async function startExam(
     subject_kind?: SubjectKind | null
     subject_id?: string | null
   },
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<ExamAttempt> {
   return apiRequest<ExamAttempt>(withPhase(`/workspaces/${workspaceId}/atlas/exams`, phase), {
     method: 'POST',

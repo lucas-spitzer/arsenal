@@ -69,9 +69,10 @@ def test_resolve_action_uses_dedicated_model_env(
 def test_resolve_model_family_maps_names_and_passes_ids_through() -> None:
     from app.config import resolve_model_family
 
-    assert resolve_model_family("sol") == "gpt-6.1-sol"
+    assert resolve_model_family("sol") == "gpt-6.2-sol"
     assert resolve_model_family("Sonnet") == SONNET_55_MODEL
-    assert resolve_model_family("argon") == "gemini-4-argon"
+    assert resolve_model_family("argon") == "gemini-4-carbon"
+    assert resolve_model_family("carbon") == "gemini-4-carbon"
     assert resolve_model_family("gemini-flash-tts") == "gemini-3.8-flash-tts"
     assert resolve_model_family("gpt-4o") == "gpt-4o"
 
@@ -85,7 +86,7 @@ def test_resolve_action_expands_model_family(monkeypatch: pytest.MonkeyPatch) ->
     critique_provider, critique_model = resolve_action("qngen_critique")
 
     assert provider == "openai"
-    assert model == "gpt-6.1-sol"
+    assert model == "gpt-6.2-sol"
     assert critique_provider == "anthropic"
     assert critique_model == SONNET_55_MODEL
 

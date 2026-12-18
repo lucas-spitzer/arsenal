@@ -24,18 +24,23 @@ WORKSPACE = {
 
 
 class _Workspaces:
+    def __init__(self, name: str = "The Basic School") -> None:
+        self.name = name
+
     async def get_for_owner(self, workspace_id: str, owner_id: str) -> dict[str, Any] | None:
-        return WORKSPACE if owner_id == WORKSPACE["owner_id"] else None
+        if owner_id != WORKSPACE["owner_id"]:
+            return None
+        return {**WORKSPACE, "name": self.name}
 
     async def get(self, workspace_id: str) -> dict[str, Any] | None:
-        return WORKSPACE
+        return {**WORKSPACE, "name": self.name}
 
 
 class _Atlas:
     def __init__(self) -> None:
         self.ap = 10
 
-    async def leaderboard(self, *, user: CurrentUser, workspace_id: str) -> LeaderboardResponse:
+    async def leaderboard(self, *, user: CurrentUser, workspace_id: str, phase: str | None = None) -> LeaderboardResponse:
         return LeaderboardResponse(
             platoon_total_ap=self.ap,
             platoon_goal=None,
@@ -50,11 +55,11 @@ class _Atlas:
         )
 
 
-def _client(user: CurrentUser, service: _Atlas) -> TestClient:
+def _client(user: CurrentUser, service: _Atlas, *, workspace_name: str = "The Basic School") -> TestClient:
     app = FastAPI()
     app.include_router(atlas.router)
     app.dependency_overrides[require_approved_user] = lambda: user
-    app.dependency_overrides[get_workspace_repository] = _Workspaces
+    app.dependency_overrides[get_workspace_repository] = lambda: _Workspaces(workspace_name)
     app.dependency_overrides[get_atlas_service] = lambda: service
     return TestClient(app)
 
@@ -79,3 +84,16 @@ def test_leaderboard_is_never_cached_and_reflects_new_points(user: CurrentUser) 
     assert first.json()["entries"][0]["lifetime_ap"] == 10
     assert second.headers["cache-control"] == "no-store"
     assert second.json()["entries"][0]["lifetime_ap"] == 25
+
+
+def test_leaderboard_is_limited_to_the_basic_school() -> None:
+    client = _client(
+        CurrentUser(id="admin-1", email="admin@example.com", role="admin"),
+        _Atlas(),
+        workspace_name="Personal notes",
+    )
+
+    response = client.get("/workspaces/ws-1/atlas/leaderboard")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Leaderboard is only available in The Basic School."

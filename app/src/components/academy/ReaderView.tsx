@@ -22,8 +22,10 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { markAcademy } from '../../lib/academyPerf'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -744,7 +746,16 @@ export function ReaderView({
       localSpreadRef.current = edgeLocal
       setLocalSpread(edgeLocal)
     }
-  }, [chapters, visibleChapter, viewportTick, pagesPerView, readerGap])
+
+    const figures = flow.querySelectorAll<HTMLImageElement>('img.reader__figure-img')
+    const onFigureLoad = () => setViewportTick((tick) => tick + 1)
+    for (const image of figures) {
+      if (!image.complete) image.addEventListener('load', onFigureLoad, { once: true })
+    }
+    return () => {
+      for (const image of figures) image.removeEventListener('load', onFigureLoad)
+    }
+  }, [chapters, visibleChapter, viewportTick, pagesPerView, readerGap, geometry.height])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const measureAt = nextUnmeasuredChapter(chapters.length, columnCounts, chapterIndex)
@@ -1549,6 +1560,7 @@ export function ReaderView({
                   {
                     '--reader-spread': safeLocal,
                     '--reader-gap': `${readerGap}px`,
+                    '--reader-page-height': geometry.height > 0 ? `${geometry.height}px` : undefined,
                   } as CSSProperties
                 }
               >
@@ -1581,6 +1593,7 @@ export function ReaderView({
                         columnWidth: `${(geometry.width - (pagesPerView - 1) * readerGap) / pagesPerView}px`,
                         '--reader-spread': 0,
                         '--reader-gap': `${readerGap}px`,
+                        '--reader-page-height': `${geometry.height}px`,
                       } as CSSProperties
                     }
                   >
@@ -1973,7 +1986,91 @@ function sentenceProgress(words: SpokenWord[], activeSentence: number): number {
   return activeSentence
 }
 
-const ReaderBlock = memo(function ReaderBlock({
+function FigureLightbox({
+  src,
+  alt,
+  onClose,
+}: {
+  src: string
+  alt: string
+  onClose: () => void
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return createPortal(
+    <div
+      className="reader__figure-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      onClick={onClose}
+    >
+      <button
+        ref={closeRef}
+        type="button"
+        className="reader__figure-lightbox-close"
+        aria-label="Close figure"
+        onClick={onClose}
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+      <img src={src} alt={alt} onClick={(event) => event.stopPropagation()} />
+    </div>,
+    document.body,
+  )
+}
+
+export function ReaderFigure({
+  alt,
+  src,
+  caption,
+  className,
+  segmentId,
+  figureRef,
+}: {
+  alt: string
+  src?: string
+  caption: ReactNode
+  className?: string
+  segmentId?: string
+  figureRef?: (el: HTMLElement | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const keepInPage = (event: { stopPropagation: () => void }) => event.stopPropagation()
+
+  return (
+    <figure ref={figureRef} className={className} data-segment-id={segmentId}>
+      {src ? (
+        <button
+          type="button"
+          className="reader__figure-open"
+          onClick={(event) => {
+            keepInPage(event)
+            setOpen(true)
+          }}
+          onMouseUp={keepInPage}
+          onPointerDown={keepInPage}
+        >
+          <img className="reader__figure-img" src={src} alt={alt} />
+          <span className="reader__figure-enlarge">View larger</span>
+        </button>
+      ) : null}
+      <figcaption className="reader__figure-caption">{caption}</figcaption>
+      {open && src ? <FigureLightbox src={src} alt={alt} onClose={close} /> : null}
+    </figure>
+  )
+}
+
+export const ReaderBlock = memo(function ReaderBlock({
   block,
   words,
   progress,
@@ -2011,13 +2108,6 @@ const ReaderBlock = memo(function ReaderBlock({
   }
   const variantCls = block.variant ? ` reader__para--${block.variant}` : ''
 
-  const sentences: { sentence: number; words: SpokenWord[] }[] = []
-  for (const word of words) {
-    const last = sentences[sentences.length - 1]
-    if (last && last.sentence === word.sentence) last.words.push(word)
-    else sentences.push({ sentence: word.sentence, words: [word] })
-  }
-
   const sentenceClass = (sentence: number) => {
     if (sentence === progress) return 'reader__sentence reader__band'
     if (narrated && sentence < progress) return 'reader__sentence is-read'
@@ -2050,13 +2140,55 @@ const ReaderBlock = memo(function ReaderBlock({
     )
   }
 
+  const renderSentences = (sentenceWords: SpokenWord[]) => {
+    const sentences: { sentence: number; words: SpokenWord[] }[] = []
+    for (const word of sentenceWords) {
+      const last = sentences[sentences.length - 1]
+      if (last && last.sentence === word.sentence) last.words.push(word)
+      else sentences.push({ sentence: word.sentence, words: [word] })
+    }
+    return sentences.map(({ sentence, words: group }) => (
+      <span key={sentence} className={sentenceClass(sentence)} data-sentence={sentence}>
+        {group.map(renderWord)}
+      </span>
+    ))
+  }
+
+  const lines: SpokenWord[][] = []
+  for (const word of words) {
+    const last = lines[lines.length - 1]
+    if (last && last[0]?.line === word.line) last.push(word)
+    else lines.push([word])
+  }
+
+  if (block.kind === 'paragraph' && lines.length > 1) {
+    return (
+      <ul ref={ref} className={`reader__list${cls}`} data-segment-id={block.id}>
+        {lines.map((lineWords) => (
+          <li key={lineWords[0].global}>{renderSentences(lineWords)}</li>
+        ))}
+      </ul>
+    )
+  }
+
+  const body = renderSentences(words)
+
+  if (block.kind === 'figure') {
+    return (
+      <ReaderFigure
+        alt={block.text}
+        src={block.imageUrl}
+        caption={body}
+        className={`reader__figure${cls}`}
+        segmentId={block.id}
+        figureRef={ref}
+      />
+    )
+  }
+
   return (
     <p ref={ref} className={`reader__para${variantCls}${cls}`} data-segment-id={block.id}>
-      {sentences.map(({ sentence, words: sentenceWords }) => (
-        <span key={sentence} className={sentenceClass(sentence)} data-sentence={sentence}>
-          {sentenceWords.map(renderWord)}
-        </span>
-      ))}
+      {body}
     </p>
   )
 })

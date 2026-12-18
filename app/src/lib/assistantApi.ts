@@ -61,6 +61,8 @@ export interface DiscussionThread {
   title: string
   submode: DiscussionSubmode
   source_id: string | null
+  /** Every document source in this phase and workspace. Mutually exclusive with source_id. */
+  all_sources?: boolean
   /** Academy ELO class this thread focuses on ("Discuss this class"). */
   lesson_id?: string | null
   /** Wiki ELO the student asked about. The expected answer stays on the server. */
@@ -69,12 +71,20 @@ export interface DiscussionThread {
   updated_at: string
 }
 
+export interface DiscussionVisual {
+  url: string | null
+  alt: string
+  width: number
+  height: number
+}
+
 export interface DiscussionMessage {
   id: string
   thread_id: string
   role: 'user' | 'assistant'
   content: string
   citations: Citation[]
+  visual?: DiscussionVisual | null
   created_at: string
 }
 
@@ -86,8 +96,10 @@ export interface CreateThreadRequest {
   title: string
   submode?: DiscussionSubmode
   source_id?: string | null
+  all_sources?: boolean
   lesson_id?: string | null
   wiki_entry_id?: string | null
+  opening_question?: string | null
   seed_prompt?: string | null
 }
 
@@ -103,14 +115,14 @@ export function threadTitle(value: string): string {
   return title.replace(/[.,;:!?]+$/, '') || title
 }
 
-export async function listThreads(workspaceId: string, phase?: Phase): Promise<DiscussionThread[]> {
+export async function listThreads(workspaceId: string, phase?: Phase | null): Promise<DiscussionThread[]> {
   return apiRequest<DiscussionThread[]>(withPhase(`/workspaces/${workspaceId}/assistant/threads`, phase))
 }
 
 export async function createThread(
   workspaceId: string,
   request: CreateThreadRequest,
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<DiscussionThreadDetail> {
   return apiRequest<DiscussionThreadDetail>(
     withPhase(`/workspaces/${workspaceId}/assistant/threads`, phase),

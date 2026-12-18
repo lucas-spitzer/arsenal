@@ -21,6 +21,7 @@ from app.dependencies.services import (
 from app.dependencies.workspace import require_workspace
 from app.errors import is_duplicate_key_error
 from app.intellex.ingest import is_pdf_source
+from app.intellex.structuring.restyle_figures import public_figure_locator
 from app.perf import academy_timer
 from app.models.auth import CurrentUser
 from app.models.document_chapter import DocumentChapterResponse
@@ -297,6 +298,8 @@ async def list_source_segments(
     source_id: str,
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     segments: Annotated[NdrSegmentRepository, Depends(get_ndr_segment_repository)],
+    storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
+    settings: Annotated[Settings, Depends(get_settings)],
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[NdrSegmentResponse]:
@@ -315,7 +318,31 @@ async def list_source_segments(
                 detail="Source not found.",
             ) from exc
         marks.set(rows=len(rows), offset=offset)
-        return [NdrSegmentResponse.model_validate(row) for row in rows]
+        return [await _segment_response(row, storage, settings) for row in rows]
+
+
+async def _segment_response(
+    row: dict,
+    storage: SupabaseStorageClient,
+    settings: Settings,
+) -> NdrSegmentResponse:
+    if row.get("kind") != "figure":
+        return NdrSegmentResponse.model_validate(row)
+    locator = row.get("locator") if isinstance(row.get("locator"), dict) else {}
+    path = locator.get("path")
+    url = None
+    if isinstance(path, str) and path:
+        try:
+            url = await storage.create_signed_url(
+                bucket=settings.sources_bucket,
+                path=path,
+                expires_in=settings.signed_url_expires_seconds,
+            )
+        except Exception:
+            logger.exception("Could not sign figure %s", path)
+    return NdrSegmentResponse.model_validate(
+        {**row, "locator": public_figure_locator(locator, url)}
+    )
 
 
 @router.get("/{source_id}/chapters", response_model=list[DocumentChapterResponse])

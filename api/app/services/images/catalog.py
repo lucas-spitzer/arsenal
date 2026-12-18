@@ -9,10 +9,11 @@ rate as GPT Image 2.5 Sunburst. At the design tab's default quality ``high``
 and 1024x1024, the 2.5 measurement is 1,756 tokens, $0.05268, shown as $0.053.
 https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
 
-Nano Banana 2.1 bills image output at $30 per million tokens. Google's
+Nano Banana 3 and 2.1 bill image output at $30 per million tokens. Google's
 published 1K (1024x1024) equivalent is 1,120 tokens, $0.0336. 2K is $0.0504
 and 4K is $0.113. Input is $1.50 per million tokens. The stage row uses the
-1K sticker. Thinking defaults to medium.
+1K sticker. Thinking defaults to medium. Nano Banana 3 is the Google default;
+2.1 stays selectable.
 https://ai.google.dev/gemini-api/docs/pricing
 
 Grok Imagine Image 2.0 bills per image. The sticker is 1K at medium quality,
@@ -29,6 +30,7 @@ from dataclasses import dataclass
 from app.image_defaults import STUDY_MATERIAL_IMAGE_ACTION
 from app.llm_defaults import (
     GEMINI_NANO_BANANA_21_MODEL,
+    GEMINI_NANO_BANANA_3_MODEL,
     GROK_IMAGINE_IMAGE_2_MODEL,
     OPENAI_IMAGE_SUNBURST_25_MODEL,
     OPENAI_IMAGE_SUNBURST_MODEL,
@@ -51,6 +53,13 @@ class ImageCatalogModel:
 
 
 IMAGE_MODEL_CATALOG: tuple[ImageCatalogModel, ...] = (
+    ImageCatalogModel(
+        model=GEMINI_NANO_BANANA_3_MODEL,
+        provider="google",
+        display_name="Nano Banana 3",
+        price_per_image=NANO_BANANA_21_1K_PRICE,
+        capability_tier=5,
+    ),
     ImageCatalogModel(
         model=GEMINI_NANO_BANANA_21_MODEL,
         provider="google",

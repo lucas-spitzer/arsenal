@@ -32,6 +32,8 @@ class Element:
     min_layout_confidence: float | None = None
     max_layout_confidence: float | None = None
     layout_fragment_count: int = 0
+    # Union of the item's layout boxes, (x0, y0, x1, y1), in LlamaParse space.
+    bbox: tuple[float, float, float, float] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -45,6 +47,7 @@ class Element:
             "min_layout_confidence": self.min_layout_confidence,
             "max_layout_confidence": self.max_layout_confidence,
             "layout_fragment_count": self.layout_fragment_count,
+            "bbox": list(self.bbox) if self.bbox else None,
         }
 
 
@@ -52,6 +55,10 @@ class Element:
 class Paragraph:
     md: str
     page: int | None
+    # Set for a captioned figure kept in reading order. bbox is [x0, y0, x1, y1]
+    # or null when the image item had no coordinates. path is the image the
+    # reader shows (the redraw, or the crop when the redraw fails).
+    figure: dict[str, Any] | None = None
 
 
 @dataclass
@@ -86,12 +93,12 @@ class Book:
                 {
                     "title": c.title,
                     "page": c.page,
-                    "intro": [{"md": p.md, "page": p.page} for p in c.intro],
+                    "intro": [_paragraph_dict(p) for p in c.intro],
                     "sections": [
                         {
                             "title": s.title,
                             "page": s.page,
-                            "body": [{"md": p.md, "page": p.page} for p in s.body],
+                            "body": [_paragraph_dict(p) for p in s.body],
                         }
                         for s in c.sections
                     ],
@@ -102,18 +109,34 @@ class Book:
         }
 
 
+def _paragraph_dict(paragraph: Paragraph) -> dict[str, Any]:
+    item: dict[str, Any] = {"md": paragraph.md, "page": paragraph.page}
+    if paragraph.figure:
+        item["figure"] = paragraph.figure
+    return item
+
+
+def _paragraph_from_dict(data: dict[str, Any]) -> Paragraph:
+    figure = data.get("figure")
+    return Paragraph(
+        md=data["md"],
+        page=data.get("page"),
+        figure=figure if isinstance(figure, dict) else None,
+    )
+
+
 def book_from_dict(data: dict[str, Any]) -> Book:
     """Rebuild a Book from its to_dict() form (used to reload persisted book.json)."""
     book = Book(dropped_nontext=data.get("dropped_nontext", {}))
     for c in data.get("chapters", []):
         chapter = Chapter(title=c["title"], page=c.get("page"))
-        chapter.intro = [Paragraph(md=p["md"], page=p.get("page")) for p in c.get("intro", [])]
+        chapter.intro = [_paragraph_from_dict(p) for p in c.get("intro", [])]
         for s in c.get("sections", []):
             chapter.sections.append(
                 Section(
                     title=s["title"],
                     page=s.get("page"),
-                    body=[Paragraph(md=p["md"], page=p.get("page")) for p in s.get("body", [])],
+                    body=[_paragraph_from_dict(p) for p in s.get("body", [])],
                 )
             )
         book.chapters.append(chapter)

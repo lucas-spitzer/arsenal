@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.dependencies.phase import read_phase
+from app.models.workspace import WorkspaceResponse
 from app.phase import phase_filter, with_phase
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.lessons import LessonRepository
@@ -59,6 +61,26 @@ class RecordingDatabase:
         ]
 
 
+def _workspace(name: str) -> WorkspaceResponse:
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    return WorkspaceResponse(
+        id="ws",
+        owner_id="owner",
+        name=name,
+        slug="ws",
+        description=None,
+        status="active",
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def test_read_phase_ignores_other_workspaces() -> None:
+    assert read_phase(_workspace("Personal notes"), "II") is None
+    assert read_phase(_workspace("The Basic School"), "II") == "II"
+    assert read_phase(_workspace("The Basic School"), None) is None
+
+
 def test_phase_two_list_hides_backfilled_rows() -> None:
     database = RecordingDatabase(
         [
@@ -97,14 +119,16 @@ def test_create_stores_the_requested_phase_and_a_child_copies_it() -> None:
 
 def test_worker_copies_the_parent_source_phase() -> None:
     database = WorkerDatabase.__new__(WorkerDatabase)
+    source_id = "11111111-1111-4111-8111-111111111111"
 
     def request(method: str, table: str, **kwargs: Any) -> list[dict[str, Any]]:
         assert table == "sources"
-        return [{"id": "src-2", "phase": "II"}]
+        assert kwargs["params"]["id"] == f"in.({source_id})"
+        return [{"id": source_id, "phase": "II"}]
 
     database._request = request  # type: ignore[method-assign]
     stamped = database._stamp_phase(
-        [{"preferred_label": "Term", "evidence": [{"source_id": "src-2"}]}],
+        [{"preferred_label": "Term", "evidence": [{"source_id": source_id}]}],
     )
     assert stamped[0]["phase"] == "II"
 
@@ -217,3 +241,5 @@ def test_phase_two_points_raise_profile_ap_and_stay_off_the_phase_one_board() ->
 
     assert profile.lifetime_ap == 14
     assert board[0].lifetime_ap == 10
+    phase_two = asyncio.run(service._build_leaderboard("ws", phase="II"))
+    assert phase_two[0].lifetime_ap == 4

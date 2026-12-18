@@ -2,7 +2,7 @@ from typing import Any
 
 from app.knowledge.answer_pool import ShownAnswerError, cited_wiki_id, grade_shown_answer
 from app.models.quiz_result import QuizResultCreate
-from app.repositories.assessments import AssessmentRepository
+from app.repositories.assessments import AssessmentIdError, AssessmentRepository
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.quiz_results import QuizResultRepository
 
@@ -75,10 +75,13 @@ async def record_quiz_result(
     projects: KnowledgeProjectRepository,
     results: QuizResultRepository,
 ) -> dict[str, Any]:
-    rows = await assessments.list_quizzes_by_ids(
-        workspace_id,
-        [answer.quiz_id for answer in payload.answers],
-    )
+    try:
+        rows = await assessments.list_quizzes_by_ids(
+            workspace_id,
+            [answer.quiz_id for answer in payload.answers],
+        )
+    except AssessmentIdError as exc:
+        raise QuizResultError(str(exc)) from exc
     graded = assemble_quiz_result(payload, rows)
     if payload.knowledge_project_id:
         project = await projects.get_in_workspace(payload.knowledge_project_id, workspace_id)

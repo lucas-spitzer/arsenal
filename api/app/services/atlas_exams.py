@@ -62,6 +62,15 @@ def is_warfighting_source(source: dict[str, Any]) -> bool:
     return normalize_label(source_label(source)) in WARFIGHTING_LABELS
 
 
+def is_tactics_source(source: dict[str, Any]) -> bool:
+    """MCDP 1-3 Tactics. Other 1-series publications are separate subjects."""
+    slug = str(source.get("slug") or "").casefold()
+    if "1-3" in slug and "tactic" in slug:
+        return True
+    label = normalize_label(source_label(source))
+    return "1-3" in label and "tactic" in label
+
+
 def is_land_nav_lesson(lesson: dict[str, Any]) -> bool:
     return normalize_label(str(lesson.get("title") or "")) == normalize_label(LAND_NAV_LESSON)
 

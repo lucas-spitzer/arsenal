@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { isAcademyCitation } from '../../lib/academyPath'
 import type { Citation } from '../../lib/assistantApi'
 
 /* Lightweight renderer for assistant chat text. Supports the emphasis subset
@@ -152,7 +153,7 @@ function InlineCitation({
 }) {
   const navigate = useNavigate()
   if (!citation) return <>[{citationNumber}]</>
-  const link = citation.reader_link
+  const link = citation.reader_link && isAcademyCitation(citation.reader_link) ? citation.reader_link : null
   const tooltip = citation.snippet
     ? `${citation.label}\n\n${citation.snippet}`
     : citation.label

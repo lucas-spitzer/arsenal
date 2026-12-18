@@ -1,6 +1,6 @@
 """Shared TTS defaults — kept outside app.services to avoid import cycles with config."""
 
-SIMBA_MODEL = "simba-3.2"
+SIMBA_MODEL = "simba-3.5"
 ELEVEN_V3_MODEL = "eleven_v3"
 ELEVEN_V4_MODEL = "eleven_v4"
 ELEVEN_V4_TURBO_MODEL = "eleven_v4_turbo"

@@ -261,7 +261,7 @@ export async function deleteSource(workspaceId: string, sourceId: string): Promi
   await apiRequestVoid(`/workspaces/${workspaceId}/sources/${sourceId}`, { method: 'DELETE' })
 }
 
-export async function uploadSource(workspaceId: string, file: File, phase?: Phase): Promise<Source> {
+export async function uploadSource(workspaceId: string, file: File, phase?: Phase | null): Promise<Source> {
   return uploadMultipart<Source>(withPhase(`/workspaces/${workspaceId}/sources`, phase), file)
 }
 
@@ -275,7 +275,7 @@ export interface ReferenceSourceRequest {
 export async function createReferenceSource(
   workspaceId: string,
   request: ReferenceSourceRequest,
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<Source> {
   return apiRequest<Source>(withPhase(`/workspaces/${workspaceId}/sources/reference`, phase), {
     method: 'POST',
@@ -286,7 +286,7 @@ export async function createReferenceSource(
 export async function uploadStructuredData(
   workspaceId: string,
   file: File,
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<Source> {
   return uploadMultipart<Source>(withPhase(`/workspaces/${workspaceId}/sources/structured-data`, phase), file)
 }
@@ -317,7 +317,7 @@ export async function listArtifacts(workspaceId: string): Promise<Artifact[]> {
   return apiRequest<Artifact[]>(`/workspaces/${workspaceId}/artifacts`)
 }
 
-export async function uploadArtifact(workspaceId: string, file: File, phase?: Phase): Promise<Artifact> {
+export async function uploadArtifact(workspaceId: string, file: File, phase?: Phase | null): Promise<Artifact> {
   return uploadMultipart<Artifact>(withPhase(`/workspaces/${workspaceId}/artifacts`, phase), file)
 }
 
@@ -342,7 +342,7 @@ export interface LibraryArtifactUploadResult {
 export async function uploadLibraryArtifact(
   workspaceId: string,
   request: LibraryArtifactUploadRequest,
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<LibraryArtifactUploadResult> {
   return uploadMultipart<LibraryArtifactUploadResult>(
     withPhase(`/workspaces/${workspaceId}/library-artifacts`, phase),
@@ -389,7 +389,7 @@ export async function listKnowledgeRunTitles(workspaceId: string): Promise<Knowl
   return apiRequest<KnowledgeRunTitle[]>(`/workspaces/${workspaceId}/knowledge-titles`)
 }
 
-export async function getLibrary(workspaceId: string, phase?: Phase): Promise<LibraryCatalog> {
+export async function getLibrary(workspaceId: string, phase?: Phase | null): Promise<LibraryCatalog> {
   return apiRequest<LibraryCatalog>(withPhase(`/workspaces/${workspaceId}/library`, phase))
 }
 
@@ -429,7 +429,7 @@ export async function listScenarios(workspaceId: string): Promise<Scenario[]> {
   return apiRequest<Scenario[]>(`/workspaces/${workspaceId}/scenarios`)
 }
 
-export async function listProductionRuns(workspaceId: string, phase?: Phase): Promise<ProductionRun[]> {
+export async function listProductionRuns(workspaceId: string, phase?: Phase | null): Promise<ProductionRun[]> {
   return apiRequest<ProductionRun[]>(withPhase(`/workspaces/${workspaceId}/production-runs`, phase))
 }
 
@@ -440,7 +440,7 @@ export async function createProductionRun(
     target_artifacts: string[]
     narration_restart_source_ids?: string[]
   },
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<ProductionRun> {
   return apiRequest<ProductionRun>(withPhase(`/workspaces/${workspaceId}/production-runs`, phase), {
     method: 'POST',

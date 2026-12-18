@@ -138,10 +138,12 @@ export function StudySourceReference({
   sourceId,
   sourceName,
   detail,
+  showReader = true,
 }: {
   sourceId: string | null
   sourceName: string
   detail?: string
+  showReader?: boolean
 }) {
   const navigate = useNavigate()
   return (
@@ -154,14 +156,16 @@ export function StudySourceReference({
         <BookOpen size={17} aria-hidden />
       </div>
       {detail && <p className="study-session__reference-detail">{detail}</p>}
-      <button
-        type="button"
-        className="study-session__reference-link"
-        disabled={!sourceId}
-        onClick={() => sourceId && navigate(`/app/reader/${sourceId}`)}
-      >
-        Open in reader <ChevronRight size={15} />
-      </button>
+      {showReader ? (
+        <button
+          type="button"
+          className="study-session__reference-link"
+          disabled={!sourceId}
+          onClick={() => sourceId && navigate(`/app/reader/${sourceId}`)}
+        >
+          Open in reader <ChevronRight size={15} />
+        </button>
+      ) : null}
     </aside>
   )
 }

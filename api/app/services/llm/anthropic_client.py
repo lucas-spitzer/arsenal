@@ -25,6 +25,7 @@ _PREFILL_UNSUPPORTED_MODELS: set[str] = set()
 _ADAPTIVE_MODEL_MARKERS = (
     "sonnet-5",
     "opus-5",
+    "haiku-5",
     "sonnet-4-6",
     "opus-4-6",
     "opus-4-7",

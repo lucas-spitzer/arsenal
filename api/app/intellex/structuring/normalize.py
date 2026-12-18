@@ -59,6 +59,51 @@ def _layout_provenance(
     )
 
 
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def union_bbox(item: dict[str, Any]) -> tuple[float, float, float, float] | None:
+    """Union of an item's layout boxes as (x0, y0, x1, y1).
+
+    Fragments may be x/y/w/h or x0/y0/x1/y1. A fragment with no size is ignored,
+    so a label-only box does not invent a crop.
+    """
+    raw_boxes = item.get("bbox")
+    if not isinstance(raw_boxes, list):
+        return None
+    rects: list[tuple[float, float, float, float]] = []
+    for box in raw_boxes:
+        if not isinstance(box, dict):
+            continue
+        x0 = _number(box.get("x0"))
+        y0 = _number(box.get("y0"))
+        x1 = _number(box.get("x1"))
+        y1 = _number(box.get("y1"))
+        if x0 is not None and y0 is not None and x1 is not None and y1 is not None:
+            rects.append((x0, y0, x1, y1))
+            continue
+        x = _number(box.get("x"))
+        y = _number(box.get("y"))
+        width = _number(box.get("w") if box.get("w") is not None else box.get("width"))
+        height = _number(box.get("h") if box.get("h") is not None else box.get("height"))
+        if x is None or y is None or width is None or height is None:
+            continue
+        if width <= 0 or height <= 0:
+            continue
+        rects.append((x, y, x + width, y + height))
+    if not rects:
+        return None
+    return (
+        min(rect[0] for rect in rects),
+        min(rect[1] for rect in rects),
+        max(rect[2] for rect in rects),
+        max(rect[3] for rect in rects),
+    )
+
+
 def normalize_structured_pages(
     pages: Iterable[dict[str, Any]],
     *,
@@ -102,6 +147,7 @@ def normalize_structured_pages(
                     min_layout_confidence=min_confidence,
                     max_layout_confidence=max_confidence,
                     layout_fragment_count=fragment_count,
+                    bbox=union_bbox(item),
                 )
             )
             index += 1

@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from app.llm_actions import LLM_ACTION_BY_KEY, LLM_GLOBAL_DEFAULT
 from app.llm_defaults import (
     DEFAULT_OPENAI_MODEL,
-    GEMINI_NANO_BANANA_21_MODEL,
+    GEMINI_NANO_BANANA_3_MODEL,
     GROK_IMAGINE_IMAGE_2_MODEL,
     MODEL_FAMILIES,
     OPENAI_IMAGE_SUNBURST_MODEL,
@@ -453,7 +453,7 @@ def _get_settings_cached() -> Settings:
             google_image_model=resolve_model_family(
                 os.getenv(
                     "STUDY_MATERIAL_GOOGLE_IMAGE_MODEL",
-                    GEMINI_NANO_BANANA_21_MODEL,
+                    GEMINI_NANO_BANANA_3_MODEL,
                 ),
             ),
             xai_image_model=resolve_model_family(

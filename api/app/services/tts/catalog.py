@@ -27,9 +27,10 @@ CARTESIA_JAMESON_VOICE_ID = "a5136bf9-224c-4d76-b823-52bd5efcffcc"
 GEMINI_DEFAULT_VOICE_ID = "Charon"
 GEMINI_ALGENIB_VOICE_ID = "Algenib"
 
-# Speechify Starter / PAYG list: $10 / 1M characters.
-# https://speechify.ai/pricing — Scale is $6/1M, Pro $8/1M.
-SPEECHIFY_LIST_PRICE_PER_MILLION = 10.00
+# Speechify Starter list for Simba 3.5: $15 / 1M characters.
+# Simba 3.0 and 3.2 stay at $10 / $8 / $6 (Starter / Pro / Scale).
+# https://speechify.ai/pricing — 3.5 Pro is $12/1M, Scale $10/1M.
+SPEECHIFY_LIST_PRICE_PER_MILLION = 15.00
 
 # ElevenLabs API list for Multilingual v2 / v3 / v4: $0.10 / 1K characters = $100 / 1M.
 # https://elevenlabs.io/pricing/api
@@ -51,7 +52,7 @@ GEMINI_38_FLASH_TTS_LIST_PRICE_PER_MILLION = 18.00
 # Flash-Lite: $6 / 1M audio tokens ≈ $0.009/min → $12 / 1M characters.
 GEMINI_38_FLASH_LITE_TTS_LIST_PRICE_PER_MILLION = 12.00
 
-SIMBA_32_VOICES: tuple[tuple[str, str], ...] = (
+SIMBA_VOICES: tuple[tuple[str, str], ...] = (
     ("hugh_32", "Hugh"),
     ("beatrice_32", "Beatrice"),
     ("dominic_32", "Dominic"),
@@ -88,9 +89,9 @@ TTS_MODEL_CATALOG: tuple[TtsCatalogModel, ...] = (
     TtsCatalogModel(
         model=SIMBA_MODEL,
         provider="speechify",
-        display_name="Simba 3.2",
+        display_name="Simba 3.5",
         default_voice_id="hugh_32",
-        voices=_voices(*SIMBA_32_VOICES),
+        voices=_voices(*SIMBA_VOICES),
         price_per_million=SPEECHIFY_LIST_PRICE_PER_MILLION,
         capability_tier=1,
     ),

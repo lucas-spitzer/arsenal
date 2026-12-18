@@ -532,6 +532,22 @@
   margin-bottom: 0;
 }
 
+.reader__list {
+  margin: 0 0 1.5em;
+  padding-left: 1.25em;
+  font-family: var(--font-read);
+  font-weight: 300;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  text-align: left;
+}
+
+.reader__list li {
+  break-inside: avoid;
+  margin: 0.35em 0;
+}
+
 /* Flowed headings (chapter titles + section headings render inline). */
 .reader__h1 {
   margin: 0 0 0.75em;
@@ -1127,6 +1143,87 @@
 .reader__para--caption {
   font-size: 0.92em;
   color: var(--read-muted);
+}
+
+.reader__figure {
+  margin: var(--space-4) 0;
+  break-inside: avoid;
+}
+
+.reader__figure-open {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.reader__figure-img {
+  display: block;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(var(--reader-page-height, 100%) * 0.5);
+  object-fit: contain;
+  border: 1px solid var(--border-subtle);
+}
+
+.reader__figure-enlarge {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.reader__figure-caption {
+  margin-top: var(--space-2);
+  font-size: 0.92em;
+  color: var(--read-muted);
+  text-align: center;
+}
+
+.reader__figure-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: color-mix(in srgb, #000 72%, transparent);
+}
+
+.reader__figure-lightbox img {
+  max-width: min(1100px, 92vw);
+  max-height: 88vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--border-subtle);
+}
+
+.reader__figure-lightbox-close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--color-scarlet, #940000);
+  cursor: pointer;
 }
 
 .reader__para--table {
@@ -1769,6 +1866,15 @@
 
 .chat__msg--user .chat__role {
   color: var(--color-scarlet);
+}
+
+.chat__figure {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-top: var(--space-3);
+  border: 1px solid var(--border-subtle);
 }
 
 .chat__text {
@@ -3069,16 +3175,27 @@
 
 /* Starter screen shown in the panel when no conversation is selected.
    Horizontal padding must clear the global :focus-visible gold outline
-   (3px stroke + 3px offset). Fullscreen mode sets overflow-y: auto on this
-   node, which clips anything painted outside its box — including that ring
-   on the "Start your own" input. */
+   (3px stroke + 3px offset). The prompt list scrolls; this box does not,
+   so the outline on "Start your own" stays inside the padding. */
 .disc-starters {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-2);
-  min-height: 320px;
+  flex: 1;
+  min-height: 0;
   padding: var(--space-2);
+}
+
+.disc-starters__main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.disc-starters .disc__own {
+  margin-top: 0;
+  flex-shrink: 0;
 }
 
 .disc-starters .disc__label:first-child {
@@ -3590,7 +3707,7 @@
   justify-content: flex-start;
   min-height: 0;
   flex: 1;
-  overflow-y: auto;
+  overflow: visible;
   /* Keep the focus-ring gutter from .disc-starters; only bump the top. */
   padding-top: var(--space-2);
 }
@@ -3605,7 +3722,7 @@
 
 .study-session__panel--fullscreen .disc__own {
   width: 100%;
-  margin-top: auto;
+  margin-top: 0;
   flex-shrink: 0;
 }
 

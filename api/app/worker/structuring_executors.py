@@ -24,6 +24,7 @@ from app.artifact_paths import (
     book_work_path,
     downloadable_artifact_path,
     epub_download_name,
+    figure_image_path,
     normalized_work_path,
     trimmed_work_path,
 )
@@ -35,6 +36,8 @@ from app.intellex.structuring.models import (
     Element,
     book_from_dict,
 )
+from app.intellex.structuring.restyle_figures import iter_paragraphs
+from app.services.book_figures import restyle_book_figures
 from app.intellex.structuring.normalize import normalize_structured_pages
 from app.intellex.structuring.validate import pdf_text_layer, validate_against_pdf
 from app.mathesys.epub_builder import build_epub
@@ -366,6 +369,19 @@ class CreateEbookStageExecutor(_ExecutorBase):
             return prior
         return self._publication_metadata_from_research(source)
 
+    def _figure_images(self, book: Book) -> dict[str, bytes]:
+        images: dict[str, bytes] = {}
+        for paragraph in iter_paragraphs(book):
+            figure = paragraph.figure or {}
+            path = figure.get("path") if isinstance(figure, dict) else None
+            if not isinstance(path, str) or not path or path in images:
+                continue
+            try:
+                images[path] = self.storage.download(path, bucket=self.storage.sources_bucket)
+            except Exception:
+                logger.exception("Could not load figure %s for the EPUB", path)
+        return images
+
     def _load_book(self, source: dict[str, Any]) -> Book:
         """Load the structured Book that the structure stage persisted to storage."""
         structure_meta = (source.get("source_metadata") or {}).get("structure") or {}
@@ -392,13 +408,14 @@ class CreateEbookStageExecutor(_ExecutorBase):
         )
         try:
             meta = self._publication_metadata(source)
+            images = self._figure_images(book)
             epub_bytes = build_epub(
                 title=meta["title"],
                 author=meta["author"],
                 identifier=meta["identifier"],
                 language=meta["language"],
                 publication_date=meta["publication_date"],
-                chapters=book_to_epub_chapters(book),
+                chapters=book_to_epub_chapters(book, images=images),
             )
 
             filename = epub_download_name(str(meta["title"]))
@@ -444,6 +461,88 @@ class CreateEbookStageExecutor(_ExecutorBase):
                                    "storage_path": storage_path}],
                         "chapter_titles": [c.title for c in book.chapters]},
                 promoted={"artifact_ids": [artifact_id]},
+            )
+            return stage_run_id
+        except Exception as exc:
+            self._fail(stage_run_id, exc)
+            raise
+
+
+class RestyleFiguresStageExecutor(_ExecutorBase):
+    """Stage: RESTYLE FIGURES -- crop captioned figures and redraw them in the Arsenal look."""
+
+    STAGE_ID = "restyle-figures"
+    STAGE_VERSION = "1.0"
+
+    def __init__(
+        self,
+        db: WorkerDatabase | None = None,
+        storage: WorkerStorage | None = None,
+        image_client: Any | None = None,
+    ) -> None:
+        super().__init__(db, storage)
+        self._image_client = image_client
+
+    def run_for_source(
+        self,
+        *,
+        production_run_id: str,
+        workspace_id: str,
+        source: dict[str, Any],
+        book: Book,
+    ) -> str:
+        stage_run_id = self._start(
+            production_run_id=production_run_id,
+            workspace_id=workspace_id,
+            inputs={"source_id": source["id"], "chapter_count": len(book.chapters)},
+        )
+        try:
+            needs_redraw = any(
+                isinstance(paragraph.figure, dict)
+                and isinstance(paragraph.figure.get("bbox"), list)
+                and paragraph.page is not None
+                for paragraph in iter_paragraphs(book)
+            )
+            counts = {"restyled": 0, "fallback": 0, "cropped": 0}
+            if needs_redraw:
+                client = self._image_client
+                if client is None:
+                    from app.services.discussion_visuals import open_discussion_image_client
+
+                    client = open_discussion_image_client()
+                pdf_bytes = self.storage.download(source["storage_path"])
+
+                def store_image(path: str, data: bytes) -> str:
+                    self.storage.upload(
+                        path,
+                        data,
+                        bucket=self.storage.sources_bucket,
+                        content_type="image/png",
+                    )
+                    return path
+
+                counts = restyle_book_figures(
+                    book,
+                    pdf_bytes,
+                    image_client=client,
+                    store_image=store_image,
+                    path_for=lambda index, crop: figure_image_path(source, index, crop=crop),
+                )
+                self.storage.upload(
+                    book_work_path(source),
+                    json.dumps(book.to_dict(), ensure_ascii=False).encode("utf-8"),
+                    bucket=self.storage.sources_bucket,
+                    content_type="application/json",
+                )
+            self._merge_metadata(source, "figures", {
+                "restyled_at": utc_now_iso(),
+                "stage_version": self.STAGE_VERSION,
+                **counts,
+            })
+            self._complete(
+                stage_run_id,
+                output=counts,
+                promoted={"source_ids": [source["id"]], "metadata_namespace": "figures"},
             )
             return stage_run_id
         except Exception as exc:

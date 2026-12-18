@@ -102,7 +102,7 @@ class _Atlas:
     def __init__(self) -> None:
         self.users: list[str] = []
 
-    async def get_competition(self, workspace_id: str) -> dict[str, Any]:
+    async def get_competition(self, workspace_id: str, phase: str = "I") -> dict[str, Any]:
         return {"workspace_id": workspace_id, "student_access": True, "ends_at": "2026-12-01T05:00:00+00:00"}
 
     async def list_answers_for_user(self, workspace_id: str, user_id: str) -> list[dict[str, Any]]:

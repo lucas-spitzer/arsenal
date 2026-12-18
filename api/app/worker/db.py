@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
+from app.postgrest_filters import in_tokens, in_uuids, not_in_uuids
 from app.services.embeddings import EmbeddingClient, get_embedding_client, to_pgvector_literal
 
 API_DIR = Path(__file__).resolve().parents[2]
@@ -20,6 +21,7 @@ NDR_SEGMENT_BATCH_SIZE = 200
 NDR_SEGMENT_COLUMNS = "id,source_id,workspace_id,sequence_index,kind,text,locator,md,created_at"
 # Transient Postgres statement timeouts (57014) and gateway errors on reads.
 _GET_RETRY_DELAYS_SECONDS = (2.0, 5.0)
+_KNOWLEDGE_ITEM_TYPES = frozenset({"flashcard", "question", "scenario"})
 
 
 def _is_transient(response: httpx.Response) -> bool:
@@ -139,13 +141,12 @@ class WorkerDatabase:
         if not source_ids:
             return []
 
-        formatted_ids = ",".join(source_ids)
         rows = self._request(
             "GET",
             "sources",
             params={
                 "select": "*",
-                "id": f"in.({formatted_ids})",
+                "id": in_uuids(source_ids),
             },
         )
         return self._stamp_workspace_slugs(rows or [])
@@ -179,13 +180,12 @@ class WorkerDatabase:
         )
         if not workspace_ids:
             return sources
-        formatted_ids = ",".join(workspace_ids)
         workspaces = self._request(
             "GET",
             "workspaces",
             params={
                 "select": "id,slug",
-                "id": f"in.({formatted_ids})",
+                "id": in_uuids(workspace_ids),
             },
         ) or []
         slugs = {str(row["id"]): str(row.get("slug") or "") for row in workspaces}
@@ -462,13 +462,12 @@ class WorkerDatabase:
     def get_wiki_entries(self, wiki_entry_ids: list[str]) -> list[dict[str, Any]]:
         if not wiki_entry_ids:
             return []
-        joined = ",".join(wiki_entry_ids)
         rows = self._request(
             "GET",
             "wiki_entries",
             params={
                 "select": "*",
-                "id": f"in.({joined})",
+                "id": in_uuids(wiki_entry_ids),
             },
         )
         return rows or []
@@ -479,7 +478,7 @@ class WorkerDatabase:
         rows = self._request(
             "GET",
             table,
-            params={"select": "id,phase", "id": f"in.({','.join(sorted(ids))})"},
+            params={"select": "id,phase", "id": in_uuids(sorted(ids))},
         ) or []
         return {
             str(row["id"]): row["phase"] if row.get("phase") in ("I", "II") else "I"
@@ -847,13 +846,12 @@ class WorkerDatabase:
     def delete_knowledge_item_plans(self, project_id: str, item_types: list[str]) -> None:
         if not item_types:
             return
-        joined = ",".join(item_types)
         self._request(
             "DELETE",
             "knowledge_item_plans",
             params={
                 "knowledge_project_id": f"eq.{project_id}",
-                "item_type": f"in.({joined})",
+                "item_type": in_tokens(item_types, allowed=_KNOWLEDGE_ITEM_TYPES),
             },
         )
 
@@ -870,7 +868,7 @@ class WorkerDatabase:
         }
         kept = keep_assessment_ids or set()
         if kept:
-            params["assessment_id"] = f"not.in.({','.join(sorted(kept))})"
+            params["assessment_id"] = not_in_uuids(sorted(kept))
         self._request(
             "PATCH",
             "knowledge_item_plans",
@@ -893,7 +891,7 @@ class WorkerDatabase:
         params: dict[str, str] = {"knowledge_project_id": f"eq.{project_id}"}
         kept = keep_flashcard_ids or set()
         if kept:
-            params["id"] = f"not.in.({','.join(sorted(kept))})"
+            params["id"] = not_in_uuids(sorted(kept))
         self._request("DELETE", "flashcards", params=params)
 
     def list_assessments_for_project(self, table: str, project_id: str) -> list[dict[str, Any]]:

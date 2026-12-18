@@ -220,6 +220,13 @@ def book_work_path(source: dict[str, Any]) -> str:
     return work_path(workspace_slug, source_slug, WORK_BOOK)
 
 
+def figure_image_path(source: dict[str, Any], index: int, *, crop: bool) -> str:
+    """Private sources-bucket key for a restyled figure or its original crop."""
+    workspace_slug, source_slug = location_from_source(source)
+    name = f"figure-{index:03d}-crop.png" if crop else f"figure-{index:03d}.png"
+    return f"{workspace_slug}/{source_slug}/figures/{name}"
+
+
 def downloadable_artifact_path(source: dict[str, Any], artifact_type: str) -> str:
     workspace_slug, source_slug = location_from_source(source)
     return output_path(workspace_slug, source_slug, artifact_type)

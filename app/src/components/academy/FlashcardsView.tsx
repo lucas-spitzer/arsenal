@@ -42,15 +42,6 @@ function shuffleOrder(length: number, seed: number): number[] {
   return order
 }
 
-function optionIsCorrect(quiz: Quiz, option: string, index: number): boolean {
-  const answer = (quiz.correct_answer ?? '').trim()
-  if (!answer) return false
-  if (answer === option) return true
-  if (/^[A-Za-z]$/.test(answer) && answer.toUpperCase().charCodeAt(0) - 65 === index) return true
-  if (/^\d+$/.test(answer) && Number(answer) === index) return true
-  return false
-}
-
 export function FlashcardsView({
   sourceId: initialSource = null,
   targetId = null,
@@ -67,11 +58,14 @@ export function FlashcardsView({
     quizzes: catalogQuizzes,
     sources: workspaceSources,
   } = useWorkspaceData()
-  const flashcards = useSignedVisuals(activeWorkspace?.id ?? null, 'flashcard', catalogFlashcards)
+  const cardVisuals = useSignedVisuals(activeWorkspace?.id ?? null, 'flashcard', catalogFlashcards)
+  const flashcards = cardVisuals.rows
   useEffect(() => {
     markAcademy('flashcards-open')
   }, [])
-  const quizzes = useSignedVisuals(activeWorkspace?.id ?? null, 'quiz', catalogQuizzes)
+  const quizVisuals = useSignedVisuals(activeWorkspace?.id ?? null, 'quiz', catalogQuizzes)
+  const quizzes = quizVisuals.rows
+  const signError = cardVisuals.signError ?? quizVisuals.signError
   const { setLifetimeAp } = useAtlas()
   const { fullscreen, toggle } = useStudyFullscreen()
   const cardsAllowed = showsFlashcardDeck(isAdminAccess(approvedUser?.role))
@@ -201,7 +195,6 @@ export function FlashcardsView({
       return {
         question: quiz.question,
         options: quiz.options,
-        correct: null as string[] | null,
       }
     }
     const result = drawOptions(
@@ -212,7 +205,6 @@ export function FlashcardsView({
     return {
       question: result.question ?? quiz.question,
       options: result.options,
-      correct: result.correct,
     }
   }, [quiz, questionSeed])
 
@@ -291,19 +283,11 @@ export function FlashcardsView({
     ? sources.find((source) => source.id === activeSourceId)?.name ?? 'Unassigned'
     : 'Unassigned'
 
-  const optionCorrect = (option: string, optionIndex: number) => {
-    if (!quiz || !drawn) return false
-    if (drawn.correct) return drawn.correct.includes(option)
-    return optionIsCorrect(quiz, option, optionIndex)
-  }
-
   const revealed = shortAnswer ? shortGrade !== null : multiple ? revealedCorrect !== null : selected !== null
   const correctOptions = multiple
     ? (revealedCorrect ?? [])
-    : revealed && drawn
-      ? drawn.options.filter((option, optionIndex) =>
-          serverRight != null ? option === serverRight : optionCorrect(option, optionIndex),
-        )
+    : revealed && drawn && serverRight
+      ? drawn.options.filter((option) => option === serverRight)
       : []
 
   const applyScoreResult = (result: {
@@ -324,8 +308,9 @@ export function FlashcardsView({
   }
 
   const choose = (optionIndex: number) => {
-    if (selected !== null || !quiz || !drawn || !activeWorkspace || multiple) return
-    setSelected(optionIndex)
+    if (selected !== null || submitting || !quiz || !drawn || !activeWorkspace || multiple) return
+    setSubmitting(true)
+    setGradeError(null)
     setNewlyMastered(false)
     setServerRight(null)
     void submitPracticeAnswer(activeWorkspace.id, {
@@ -334,10 +319,14 @@ export function FlashcardsView({
       options: drawn.options,
       selected_index: optionIndex,
     })
-      .then(applyScoreResult)
-      .catch(() => {
-        // Keep local reveal even if scoring fails; Academics can retry.
+      .then((result) => {
+        setSelected(optionIndex)
+        applyScoreResult(result)
       })
+      .catch((caught: unknown) => {
+        setGradeError(caught instanceof Error ? caught.message : 'Could not grade that answer.')
+      })
+      .finally(() => setSubmitting(false))
   }
 
   const togglePicked = (optionIndex: number) => {
@@ -362,8 +351,8 @@ export function FlashcardsView({
         setRevealedCorrect(answerLabels(result.correct_options, result.right_answer))
         applyScoreResult(result)
       })
-      .catch(() => {
-        setRevealedCorrect(drawn.correct ?? [])
+      .catch((caught: unknown) => {
+        setGradeError(caught instanceof Error ? caught.message : 'Could not grade that answer.')
       })
       .finally(() => setSubmitting(false))
   }
@@ -456,6 +445,8 @@ export function FlashcardsView({
             : 'Answer randomized questions on key terms. Correct answers earn Atlas Points.'
         }
       />
+
+      {signError ? <p className="quiz__score-note">{signError}</p> : null}
 
       <div className="study-stage">
         {toolbar}
@@ -563,6 +554,7 @@ export function FlashcardsView({
                     onCheck={checkSelection}
                   />
                 )}
+                {gradeError && !shortAnswer ? <p className="quiz__score-note">{gradeError}</p> : null}
                 {revealed && quiz.explanation ? (
                   <p className="quiz__explain">
                     <Info size={15} /> {quiz.explanation}

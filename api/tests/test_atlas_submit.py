@@ -37,7 +37,7 @@ class _Atlas:
             "final_standings": None,
         }
 
-    async def get_competition(self, workspace_id: str) -> dict[str, Any]:
+    async def get_competition(self, workspace_id: str, phase: str = "I") -> dict[str, Any]:
         self.calls.append("get_competition")
         return dict(self.competition)
 
@@ -356,7 +356,7 @@ class _BoardAtlas:
             {"user_id": "student-2", "is_correct": True, "submitted_at": DURING_LATER},
         ]
 
-    async def get_competition(self, workspace_id: str) -> dict[str, Any]:
+    async def get_competition(self, workspace_id: str, phase: str = "I") -> dict[str, Any]:
         return dict(self.competition)
 
     async def finalize_competition_if_open(self, workspace_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -411,7 +411,12 @@ def test_points_after_the_end_stay_on_the_profile_and_off_the_frozen_board() -> 
     service._list_auth_users = auth_users  # type: ignore[method-assign]
 
     board = asyncio.run(service.leaderboard(user=STUDENT, workspace_id="ws-1"))
-    profile = asyncio.run(service.me(user=STUDENT, workspace_id="ws-1"))
+    profile = asyncio.run(
+        service.me(user=STUDENT, workspace_id="ws-1", workspace_name="The Basic School")
+    )
+    personal = asyncio.run(
+        service.me(user=STUDENT, workspace_id="ws-1", workspace_name="Personal notes")
+    )
 
     by_id = {entry.user_id: entry for entry in board.entries}
     assert board.finalized is True
@@ -424,3 +429,5 @@ def test_points_after_the_end_stay_on_the_profile_and_off_the_frozen_board() -> 
     assert profile.concepts_mastered == 2
     assert profile.accuracy == 50
     assert profile.phase_i_rank == by_id["student-1"].rank
+    assert personal.lifetime_ap == 65
+    assert personal.phase_i_rank is None

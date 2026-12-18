@@ -25,9 +25,18 @@ def _float_env(name: str, default: float) -> float:
 
 # Published list prices; override via env when your contract differs.
 OPENAI_MODEL_RATES: dict[str, TokenRates] = {
+    "gpt-6.3-astra": TokenRates(
+        input_per_million=_float_env("OPENAI_GPT63_ASTRA_INPUT_PER_M", 8.00),
+        output_per_million=_float_env("OPENAI_GPT63_ASTRA_OUTPUT_PER_M", 40.00),
+    ),
+    # Previous Astra id. Prefix matching does not cover gpt-6.3-astra.
     "gpt-6-astra": TokenRates(
         input_per_million=_float_env("OPENAI_GPT6_ASTRA_INPUT_PER_M", 10.00),
         output_per_million=_float_env("OPENAI_GPT6_ASTRA_OUTPUT_PER_M", 50.00),
+    ),
+    "gpt-6.2-sol": TokenRates(
+        input_per_million=_float_env("OPENAI_GPT6_SOL_INPUT_PER_M", 2.00),
+        output_per_million=_float_env("OPENAI_GPT6_SOL_OUTPUT_PER_M", 10.00),
     ),
     "gpt-6.1-sol": TokenRates(
         input_per_million=_float_env("OPENAI_GPT6_SOL_INPUT_PER_M", 2.00),
@@ -55,6 +64,11 @@ ANTHROPIC_MODEL_RATES: dict[str, TokenRates] = {
         input_per_million=_float_env("ANTHROPIC_SONNET_INPUT_PER_M", 2.00),
         output_per_million=_float_env("ANTHROPIC_SONNET_OUTPUT_PER_M", 10.00),
     ),
+    # Floor price. Higher effort can cost more than this single rate.
+    "claude-haiku-5-5": TokenRates(
+        input_per_million=_float_env("ANTHROPIC_HAIKU_55_INPUT_PER_M", 0.10),
+        output_per_million=_float_env("ANTHROPIC_HAIKU_55_OUTPUT_PER_M", 0.50),
+    ),
     "claude-haiku-4-5": TokenRates(
         input_per_million=_float_env("ANTHROPIC_HAIKU_INPUT_PER_M", 1.00),
         output_per_million=_float_env("ANTHROPIC_HAIKU_OUTPUT_PER_M", 5.00),
@@ -77,10 +91,15 @@ GOOGLE_MODEL_RATES: dict[str, TokenRates] = {
         input_per_million=_float_env("GOOGLE_GEMINI_31_PRO_INPUT_PER_M", 2.00),
         output_per_million=_float_env("GOOGLE_GEMINI_31_PRO_OUTPUT_PER_M", 12.00),
     ),
-    # Introductory rates through 2026-11-30. Standard after that is $4 / $20.
+    # Standard rate. The introductory $2 / $10 period ended 2026-11-30.
+    # Argon requests route to Carbon and bill at this rate.
+    "gemini-4-carbon": TokenRates(
+        input_per_million=_float_env("GOOGLE_GEMINI_4_CARBON_INPUT_PER_M", 4.00),
+        output_per_million=_float_env("GOOGLE_GEMINI_4_CARBON_OUTPUT_PER_M", 20.00),
+    ),
     "gemini-4-argon": TokenRates(
-        input_per_million=_float_env("GOOGLE_GEMINI_4_ARGON_INPUT_PER_M", 2.00),
-        output_per_million=_float_env("GOOGLE_GEMINI_4_ARGON_OUTPUT_PER_M", 10.00),
+        input_per_million=_float_env("GOOGLE_GEMINI_4_ARGON_INPUT_PER_M", 4.00),
+        output_per_million=_float_env("GOOGLE_GEMINI_4_ARGON_OUTPUT_PER_M", 20.00),
     ),
 }
 
@@ -115,6 +134,12 @@ IMAGE_MODEL_RATES: dict[str, TokenRates] = {
     "gemini-3.1-flash-image": TokenRates(
         input_per_million=_float_env("GOOGLE_FLASH_IMAGE_INPUT_PER_M", 0.50),
         output_per_million=_float_env("GOOGLE_FLASH_IMAGE_OUTPUT_PER_M", 60.00),
+    ),
+    # Image output is $30 / 1M. Text and thinking output is $7.50 / 1M;
+    # this single rate keeps the image-token price, matching Nano Banana 2.1.
+    "gemini-nano-banana-3": TokenRates(
+        input_per_million=_float_env("GOOGLE_NANO_BANANA_3_INPUT_PER_M", 1.50),
+        output_per_million=_float_env("GOOGLE_NANO_BANANA_3_OUTPUT_PER_M", 30.00),
     ),
     "gemini-nano-banana-2.1": TokenRates(
         input_per_million=_float_env("GOOGLE_NANO_BANANA_21_INPUT_PER_M", 1.50),
@@ -153,8 +178,9 @@ OPENAI_WEB_SEARCH_PRICE_PER_SEARCH = _float_env("OPENAI_WEB_SEARCH_PRICE_PER_SEA
 # ($100 / 1M). Override if your plan's effective rate differs.
 ELEVENLABS_PRICE_PER_CHARACTER = _float_env("ELEVENLABS_PRICE_PER_CHARACTER", 0.0001)
 
-# Speechify Starter / PAYG list is $10 / 1M characters. Override for Pro ($8)
-# or Scale ($6).
+# Fallback when the model is absent from the TTS catalog. Simba 3.0 and 3.2
+# Starter list is $10 / 1M characters. Simba 3.5's catalog sticker is $15.
+# Override for Pro or Scale.
 SPEECHIFY_PRICE_PER_CHARACTER = _float_env("SPEECHIFY_PRICE_PER_CHARACTER", 0.00001)
 
 # Cartesia Pro sticker: $5 / 100K credits ≈ $50 / 1M characters.

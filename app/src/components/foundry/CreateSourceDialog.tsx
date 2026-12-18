@@ -3,14 +3,16 @@ import type { ReferenceSourceRequest } from '../../lib/workspaceApi'
 import { ErrorBanner } from './ErrorBanner'
 import { FoundryDialog } from './FoundryDialog'
 
-export function CreateSourceDialog({
-  open,
+export function ReferenceSourceForm({
   onClose,
   onCreate,
+  onBusyChange,
+  idPrefix = 'reference-source',
 }: {
-  open: boolean
   onClose: () => void
   onCreate: (request: ReferenceSourceRequest) => Promise<void>
+  onBusyChange?: (busy: boolean) => void
+  idPrefix?: string
 }) {
   const [name, setName] = useState('')
   const [background, setBackground] = useState('')
@@ -24,6 +26,7 @@ export function CreateSourceDialog({
     const trimmedName = name.trim()
     if (!trimmedName || isCreating) return
     setIsCreating(true)
+    onBusyChange?.(true)
     setError(null)
     try {
       await onCreate({
@@ -35,50 +38,50 @@ export function CreateSourceDialog({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create that source.')
       setIsCreating(false)
+      onBusyChange?.(false)
     }
   }
 
   return (
-    <FoundryDialog title="Create source" open={open} onClose={isCreating ? () => undefined : onClose}>
       <form className="as-console__dialog-form" onSubmit={(event) => void handleSubmit(event)}>
         {error ? <ErrorBanner message={error} /> : null}
-        <label className="as-console__field-label" htmlFor="reference-source-name">
+        <label className="as-console__field-label" htmlFor={`${idPrefix}-name`}>
           Name
         </label>
         <input
-          id="reference-source-name"
+          id={`${idPrefix}-name`}
           className="as-wiki__input"
           value={name}
           disabled={isCreating}
           onChange={(event) => setName(event.target.value)}
           required
         />
-        <label className="as-console__field-label" htmlFor="reference-source-background">
+        <label className="as-console__field-label" htmlFor={`${idPrefix}-background`}>
           Background
         </label>
         <textarea
-          id="reference-source-background"
+          id={`${idPrefix}-background`}
           className="as-wiki__textarea"
           value={background}
           disabled={isCreating}
           rows={4}
           onChange={(event) => setBackground(event.target.value)}
         />
-        <label className="as-console__field-label" htmlFor="reference-source-type">
+        <label className="as-console__field-label" htmlFor={`${idPrefix}-type`}>
           Document type
         </label>
         <input
-          id="reference-source-type"
+          id={`${idPrefix}-type`}
           className="as-wiki__input"
           value={documentType}
           disabled={isCreating}
           onChange={(event) => setDocumentType(event.target.value)}
         />
-        <label className="as-console__field-label" htmlFor="reference-source-authority">
+        <label className="as-console__field-label" htmlFor={`${idPrefix}-authority`}>
           Issuing authority
         </label>
         <input
-          id="reference-source-authority"
+          id={`${idPrefix}-authority`}
           className="as-wiki__input"
           value={issuingAuthority}
           disabled={isCreating}
@@ -98,6 +101,23 @@ export function CreateSourceDialog({
           </button>
         </div>
       </form>
+  )
+}
+
+export function CreateSourceDialog({
+  open,
+  onClose,
+  onCreate,
+}: {
+  open: boolean
+  onClose: () => void
+  onCreate: (request: ReferenceSourceRequest) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+
+  return (
+    <FoundryDialog title="Create source" open={open} onClose={busy ? () => undefined : onClose}>
+      <ReferenceSourceForm onClose={onClose} onCreate={onCreate} onBusyChange={setBusy} />
     </FoundryDialog>
   )
 }

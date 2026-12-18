@@ -95,3 +95,15 @@ class ScenarioResponse(BaseModel):
     origin: dict[str, Any]
     visual: AssessmentVisualResponse | None = None
     created_at: datetime
+
+
+def redact_quiz_key(quiz: QuizResponse) -> QuizResponse:
+    """Drop the answer key. The stem and the shown options stay."""
+    return quiz.model_copy(
+        update={"correct_answer": "", "answer_pool": {}, "evaluation_criteria": []}
+    )
+
+
+def redact_scenario_key(scenario: ScenarioResponse) -> ScenarioResponse:
+    """Drop the grading key. The prompt stays."""
+    return scenario.model_copy(update={"evaluation_criteria": [], "rubric": None})

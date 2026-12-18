@@ -73,17 +73,21 @@ describe('academy rail gating', () => {
     expect(academyPageForRole('quiz', false, true)).toBe('quiz')
   })
 
-  it('hides the leaderboard on Phase II and keeps reader and discussions', () => {
-    expect(academyRailForRole(true, false, 'II').map((item) => item.id)).not.toContain('leaderboard')
+  it('opens the leaderboard on Phase II for students and keeps reader and discussions', () => {
+    expect(academyRailForRole(true, false, 'II').map((item) => item.id)).toContain('leaderboard')
     expect(academyRailForRole(true, false, 'II').map((item) => item.id)).toContain('reader')
-    expect(academyRailForRole(false, true, 'II').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(false, true, 'II').map((item) => item.id)).toContain('leaderboard')
+    expect(academyRailForRole(false, false, 'II').map((item) => item.id)).toContain('leaderboard')
     expect(academyRailForRole(false, false, 'II').map((item) => item.id)).toContain('reader')
     expect(academyRailForRole(false, true, 'II').map((item) => item.id)).toContain('discussions')
     expect(academyRailForRole(true, false, 'II').map((item) => item.id)).toContain('quiz')
     expect(academyRailForRole(true, false, 'I').map((item) => item.id)).toContain('leaderboard')
     expect(academyRailForRole(true, false, 'I').map((item) => item.id)).toContain('reader')
     expect(academyRailForRole(false, true, 'I').map((item) => item.id)).toContain('leaderboard')
-    expect(academyPageForRole('leaderboard', true, false, 'II')).toBe('calendar')
+    expect(academyRailForRole(false, false, 'I').map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyPageForRole('leaderboard', true, false, 'II')).toBe('leaderboard')
+    expect(academyPageForRole('leaderboard', false, false, 'II')).toBe('leaderboard')
+    expect(academyPageForRole('leaderboard', false, false, 'I')).toBe('calendar')
     expect(academyPageForRole('reader', true, true, 'II')).toBe('reader')
     expect(academyPageForRole('reader', false, false, 'II')).toBe('reader')
     expect(academyPageForRole('reader', true, false, 'I')).toBe('reader')
@@ -125,6 +129,28 @@ describe('academy rail gating', () => {
       sourceId: null,
       lessonId: 'les-1',
     })
+  })
+
+  it('keeps leaderboard and calendar on The Basic School only', () => {
+    expect(academyRailForRole(true, false, 'I', false).map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(true, false, 'I', false).map((item) => item.id)).not.toContain('calendar')
+    expect(academyRailForRole(false, true, 'I', false).map((item) => item.id)).not.toContain('leaderboard')
+    expect(academyRailForRole(false, false, 'II', false).map((item) => item.id)).not.toContain('calendar')
+    expect(academyRailForRole(true, false, 'I', false).map((item) => item.id)).toContain('library')
+    expect(defaultAcademyPage(true, false, 'I', false)).toBe('library')
+    expect(defaultAcademyPage(false, false, 'II', false)).toBe('library')
+    expect(academyPageForRole('leaderboard', true, false, 'I', false)).toBe('library')
+    expect(academyPageForRole('calendar', false, false, 'I', false)).toBe('library')
+    expect(academyPageForRole('reader', true, false, 'I', false)).toBe('reader')
+    expect(academyPageForRole('quiz', false, false, 'I', false)).toBe('library')
+    expect(academyPageForRole('quiz', false, false, 'II')).toBe('quiz')
+    expect(academyRailForRole(false, false, 'II').map((item) => item.id)).toContain('quiz')
+    expect(academyRailForRole(false, false, 'II').map((item) => item.id)).not.toContain('analytics')
+    expect(academyPageForRole('analytics', false, false, 'II')).toBe('calendar')
+    expect(academyPageForRole('quiz', false, false, 'II', false)).toBe('library')
+    expect(academyPageForRole('flashcards', false, true, 'II', false)).toBe('library')
+    expect(academyRailForRole(true, false, 'I', true).map((item) => item.id)).toContain('leaderboard')
+    expect(academyRailForRole(false, false, 'I', true).map((item) => item.id)).toContain('calendar')
   })
 
   it('keeps flashcards admin-only even with student access', () => {

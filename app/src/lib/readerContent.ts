@@ -93,13 +93,18 @@ export function displayChapterTitle(title: string): string {
 export type Block = {
   seq: number // ndr_segments.sequence_index — the stable deep-link anchor
   id: string // ndr_segments.id (segment UUID)
-  kind: 'heading' | 'paragraph'
+  kind: 'heading' | 'paragraph' | 'figure'
   level: 0 | 1 | 2 // 0 = body, 1 = chapter title, 2 = section heading
   variant?: 'list_item' | 'table' | 'caption'
   text: string
   md: string | null // markdown-faithful copy when the API provides it
+  imageUrl?: string
   chapterTitle: string
   isChapterStart: boolean
+}
+
+function isSpokenBlock(kind: Block['kind']): boolean {
+  return kind === 'paragraph' || kind === 'figure'
 }
 
 // --- Live content ----------------------------------------------------------
@@ -130,6 +135,8 @@ export function buildBlocks(segments: NdrSegment[], chapters: DocumentChapter[])
     if (mappedTitle) runningChapter = mappedTitle
 
     const isHeading = segment.kind === 'heading'
+    const isFigure = segment.kind === 'figure'
+    const figureUrl = segment.locator?.url
     let level: 0 | 1 | 2 = 0
     let isChapterStart = false
 
@@ -153,7 +160,7 @@ export function buildBlocks(segments: NdrSegment[], chapters: DocumentChapter[])
     blocks.push({
       seq: segment.sequence_index,
       id: segment.id,
-      kind: isHeading ? 'heading' : 'paragraph',
+      kind: isHeading ? 'heading' : isFigure ? 'figure' : 'paragraph',
       level,
       variant:
         segment.kind === 'list_item' || segment.kind === 'table' || segment.kind === 'caption'
@@ -161,6 +168,7 @@ export function buildBlocks(segments: NdrSegment[], chapters: DocumentChapter[])
           : undefined,
       text: level === 1 ? displayChapterTitle(segment.text) : segment.text,
       md: segment.md ?? null,
+      imageUrl: isFigure && typeof figureUrl === 'string' ? figureUrl : undefined,
       chapterTitle: runningChapter || segment.text,
       isChapterStart,
     })
@@ -178,6 +186,8 @@ export type SpokenWord = {
   global: number
   seq: number
   sentence: number
+  /** Which line of the paragraph this word belongs to. List items are one line each. */
+  line: number
   em: boolean
   strong: boolean
 }
@@ -432,17 +442,17 @@ export type ReaderSelectionContext = {
 }
 
 function paragraphNeighborsAt(wordBlocks: WordBlock[], index: number): ParagraphNeighbors {
-  const current = wordBlocks[index]?.block.kind === 'paragraph' ? wordBlocks[index].block.text : ''
+  const current = isSpokenBlock(wordBlocks[index]?.block.kind) ? wordBlocks[index].block.text : ''
   let prev = ''
   for (let i = index - 1; i >= 0; i -= 1) {
-    if (wordBlocks[i].block.kind === 'paragraph') {
+    if (isSpokenBlock(wordBlocks[i].block.kind)) {
       prev = wordBlocks[i].block.text
       break
     }
   }
   let next = ''
   for (let i = index + 1; i < wordBlocks.length; i += 1) {
-    if (wordBlocks[i].block.kind === 'paragraph') {
+    if (isSpokenBlock(wordBlocks[i].block.kind)) {
       next = wordBlocks[i].block.text
       break
     }
@@ -481,7 +491,7 @@ export function resolveReaderSelection(
   )
   if (blockIndex < 0) return null
   const wb = wordBlocks[blockIndex]
-  if (wb.block.kind !== 'paragraph') return null
+  if (!isSpokenBlock(wb.block.kind)) return null
 
   const inBlock = new Map(wb.words.map((w) => [w.global, w]))
   const selected = sorted.map((g) => inBlock.get(g))
@@ -537,7 +547,7 @@ export function buildNarration(blocks: Block[]): { wordBlocks: WordBlock[]; tota
   let global = 0
   let sentence = 0
   for (const block of blocks) {
-    if (block.kind !== 'paragraph') {
+    if (!isSpokenBlock(block.kind)) {
       wordBlocks.push({ block, words: [] })
       continue
     }
@@ -549,22 +559,29 @@ export function buildNarration(blocks: Block[]): { wordBlocks: WordBlock[]; tota
     if (styled && styled.length !== plain.length) styled = null
 
     const words: SpokenWord[] = []
-    for (let w = 0; w < plain.length; w += 1) {
-      const text = plain[w]
-      words.push({
-        text: styled ? styled[w].text : text,
-        em: styled ? styled[w].em : false,
-        strong: styled ? styled[w].strong : false,
-        global,
-        seq: block.seq,
-        sentence,
-      })
-      global += 1
-      if (endsSentence(text)) sentence += 1
+    let styledIndex = 0
+    const lines = block.text.split('\n')
+    for (let line = 0; line < lines.length; line += 1) {
+      const tokens = lines[line].split(/\s+/).filter(Boolean)
+      for (const text of tokens) {
+        const styledWord = styled ? styled[styledIndex] : null
+        words.push({
+          text: styledWord ? styledWord.text : text,
+          em: styledWord ? styledWord.em : false,
+          strong: styledWord ? styledWord.strong : false,
+          global,
+          seq: block.seq,
+          sentence,
+          line,
+        })
+        styledIndex += 1
+        global += 1
+        if (endsSentence(text)) sentence += 1
+      }
+      // Lines and paragraphs are hard sentence boundaries so the reading band
+      // never leaks across list items or blocks when punctuation is missing.
+      if (tokens.length > 0) sentence += 1
     }
-    // Paragraphs are hard sentence boundaries so the reading band never leaks
-    // across blocks when punctuation is missing or malformed.
-    if (words.length > 0) sentence += 1
     wordBlocks.push({ block, words })
   }
   return { wordBlocks, total: global }

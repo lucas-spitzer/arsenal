@@ -1,41 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { usePhase } from '../../../features/phase/phaseContext'
 import { useWorkspace } from '../../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../../features/workspace/workspaceDataContext'
-import { sourceTitle } from '../../../lib/foundryMappers'
 import {
   activeKnowledgeRunId,
   attachKnowledgeVisuals,
-  createKnowledgeProject,
   deleteKnowledgeProject,
   getKnowledgeProject,
   listKnowledgeProjects,
   uploadPlanVisual,
   type KnowledgeDraftItem,
-  type KnowledgeHome,
   type KnowledgeProjectDetail,
   type KnowledgeProjectSummary,
 } from '../../../lib/knowledgeApi'
-import {
-  IMAGE_ACCEPT,
-  MAX_QUESTION_IMAGES,
-  imageStatus,
-  mergeImages,
-  questionImageNames,
-} from '../../../lib/questionPackImages'
-import { useLessons } from '../../../lib/useLessons'
 import { ErrorBanner } from '../ErrorBanner'
 import { FoundryDialog } from '../FoundryDialog'
 import { Loader } from '../../shared/Loader'
 import { KnowledgeComposer } from './KnowledgeComposer'
 import { RunSteps } from './RunSteps'
 
-type KnowledgeView = { kind: 'list' } | { kind: 'setup' } | { kind: 'project'; id: string }
+type KnowledgeView = { kind: 'list' } | { kind: 'project'; id: string }
 
 const POLL_MS = 3000
-const EVERY_CLASS = 'every-class'
-// Vercel Functions reject request bodies over 4.5 MB.
-const MAX_REQUEST_BYTES = 4.5 * 1024 * 1024
 const KINDS = ['icon', 'diagram', 'example'] as const
 const FLASHCARD_PLACEMENTS = [
   { value: 'back', label: 'Back, instead of the definition' },
@@ -47,26 +33,8 @@ function errorMessage(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback
 }
 
-function formatMegabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function sourceTitleFor(source: Parameters<typeof sourceTitle>[0] | undefined): string {
-  return source ? sourceTitle(source) : ''
-}
-
-/** The JSON file name without its extension, else the book or class it belongs to. */
-function projectTitle(files: File[], homeName: string): string {
-  const notes = files.find((file) => file.name.toLowerCase().endsWith('.json')) ?? files[0]
-  const fromFile = notes ? notes.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() : ''
-  return fromFile || homeName.trim() || 'Knowledge notes'
-}
-
 export function KnowledgeWorkshop({ onShowStudy }: { onShowStudy: () => void }) {
   const [view, setView] = useState<KnowledgeView>({ kind: 'list' })
-  if (view.kind === 'setup') {
-    return <KnowledgeSetup onCancel={() => setView({ kind: 'list' })} onCreated={(id) => setView({ kind: 'project', id })} />
-  }
   if (view.kind === 'project') {
     return (
       <KnowledgeProject
@@ -76,13 +44,7 @@ export function KnowledgeWorkshop({ onShowStudy }: { onShowStudy: () => void }) 
       />
     )
   }
-  return (
-    <KnowledgeList
-      onCreate={() => setView({ kind: 'setup' })}
-      onOpen={(id) => setView({ kind: 'project', id })}
-      onShowStudy={onShowStudy}
-    />
-  )
+  return <KnowledgeList onOpen={(id) => setView({ kind: 'project', id })} onShowStudy={onShowStudy} />
 }
 
 function ProductSwitch({ knowledge, onShowStudy }: { knowledge: boolean; onShowStudy: () => void }) {
@@ -99,11 +61,9 @@ function ProductSwitch({ knowledge, onShowStudy }: { knowledge: boolean; onShowS
 }
 
 function KnowledgeList({
-  onCreate,
   onOpen,
   onShowStudy,
 }: {
-  onCreate: () => void
   onOpen: (id: string) => void
   onShowStudy: () => void
 }) {
@@ -135,11 +95,6 @@ function KnowledgeList({
           <h2>Design Forge</h2>
         </div>
         <ProductSwitch knowledge onShowStudy={onShowStudy} />
-        <div className="dsn-header-actions">
-          <button type="button" className="as-console__cta" onClick={onCreate}>
-            + New knowledge
-          </button>
-        </div>
       </header>
       <div className="as-console__scroll">
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -147,10 +102,7 @@ function KnowledgeList({
           <Loader label="Loading knowledge projects" size="sm" />
         ) : projects.length === 0 ? (
           <div className="as-console__empty">
-            <p>No knowledge projects yet. Upload a JSON file for a book or a class.</p>
-            <button type="button" className="as-console__cta" onClick={onCreate}>
-              New knowledge
-            </button>
+            <p>No knowledge projects yet. Use Upload source on Source Intelligence and choose Data.</p>
           </div>
         ) : (
           <ul className="kproj-list">
@@ -164,299 +116,6 @@ function KnowledgeList({
             ))}
           </ul>
         )}
-      </div>
-    </>
-  )
-}
-
-function KnowledgeSetup({ onCancel, onCreated }: { onCancel: () => void; onCreated: (id: string) => void }) {
-  const { activeWorkspace } = useWorkspace()
-  const { phase } = usePhase()
-  const { sources } = useWorkspaceData()
-  const { lessons, isLoading: lessonsLoading } = useLessons(activeWorkspace?.id ?? null)
-  const readySources = sources.filter((source) => source.status === 'ready')
-  const [home, setHome] = useState<KnowledgeHome>({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
-  const [file, setFile] = useState<File | null>(null)
-  const [images, setImages] = useState<File[]>([])
-  const [neededImages, setNeededImages] = useState<string[]>([])
-  const [imageNotice, setImageNotice] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const imageInputRef = useRef<HTMLInputElement>(null)
-  const pickedFileRef = useRef<File | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const isClass = home.kind === 'lesson' || home.kind === 'lessons'
-  const selectedLessonId = home.kind === 'lesson'
-    ? lessons.find((lesson) => lesson.id === home.lessonId)?.id ?? lessons[0]?.id ?? ''
-    : ''
-  const isJson = file !== null && file.name.toLowerCase().endsWith('.json')
-  const files = file ? [file, ...(isJson ? images : [])] : []
-  const status = imageStatus(isJson ? neededImages : [], isJson ? images : [])
-  const totalBytes = files.reduce((sum, item) => sum + item.size, 0)
-  const tooLarge = totalBytes > MAX_REQUEST_BYTES
-  const homeReady = home.kind === 'book'
-    ? home.sourceId.length > 0
-    : home.kind === 'lessons' || selectedLessonId.length > 0
-  const hasContent = files.length > 0
-  const ready = homeReady && hasContent && status.missing.length === 0 && !tooLarge
-
-  const pickFile = (next: File | null) => {
-    pickedFileRef.current = next
-    setFile(next)
-    setNeededImages([])
-    if (!next || !next.name.toLowerCase().endsWith('.json')) return
-    next
-      .text()
-      .then((text) => {
-        if (pickedFileRef.current === next) setNeededImages(questionImageNames(text))
-      })
-      .catch(() => undefined)
-  }
-
-  const clearUploads = () => {
-    pickFile(null)
-    setImages([])
-    setImageNotice(null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-    if (imageInputRef.current) imageInputRef.current.value = ''
-  }
-
-  const addImages = (picked: File[]) => {
-    const { files: next, dropped } = mergeImages(images, picked)
-    setImages(next)
-    setImageNotice(dropped > 0 ? `Only ${MAX_QUESTION_IMAGES} images fit. ${dropped} not added.` : null)
-    if (imageInputRef.current) imageInputRef.current.value = ''
-  }
-  const homeName = home.kind === 'book'
-    ? sourceTitleFor(readySources.find((source) => source.id === home.sourceId))
-    : home.kind === 'lessons'
-      ? 'Classes'
-      : lessons.find((lesson) => lesson.id === selectedLessonId)?.title ?? ''
-
-  const submit = async () => {
-    if (!ready || !activeWorkspace) return
-    const nextHome: KnowledgeHome = home.kind === 'lesson'
-      ? { kind: 'lesson', lessonId: selectedLessonId }
-      : home
-    setIsSubmitting(true)
-    setError(null)
-    try {
-      const project = await createKnowledgeProject(activeWorkspace.id, {
-        title: projectTitle(files, homeName),
-        home: nextHome,
-        files,
-      }, phase)
-      onCreated(project.id)
-    } catch (caught) {
-      setError(errorMessage(caught, 'Could not import this file.'))
-      setIsSubmitting(false)
-    }
-  }
-
-  return (
-    <>
-      <header className="as-console__header">
-        <div>
-          <div className="as-console__eyebrow">Knowledge</div>
-          <h2>Design Forge</h2>
-        </div>
-        <div className="dsn-header-actions">
-          <button type="button" className="as-console__cta as-console__cta--ghost" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="as-console__cta" disabled={!ready || isSubmitting} onClick={() => void submit()}>
-            {isSubmitting ? 'Importing…' : 'Import Data'}
-          </button>
-        </div>
-      </header>
-      <div className="as-console__scroll kproj-setup">
-        {error ? <ErrorBanner message={error} /> : null}
-        <div className="kproj-field">
-          <span className="kproj-label" id="kproj-home-label">
-            Belongs to
-          </span>
-          <div className="kproj-switch" role="tablist" aria-labelledby="kproj-home-label">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={home.kind === 'book'}
-              className={home.kind === 'book' ? 'is-active' : undefined}
-              onClick={() => {
-                if (home.kind === 'book') return
-                setHome({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
-                clearUploads()
-              }}
-            >
-              Book
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isClass}
-              className={isClass ? 'is-active' : undefined}
-              onClick={() => {
-                if (isClass) return
-                setHome({ kind: 'lesson', lessonId: lessons[0]?.id ?? '' })
-                clearUploads()
-              }}
-            >
-              Class
-            </button>
-          </div>
-          {home.kind === 'book' ? (
-            <>
-              <label className="kproj-label" htmlFor="kproj-source">
-                Book
-              </label>
-              <select
-                id="kproj-source"
-                className="as-wiki__input kproj-select"
-                value={home.sourceId}
-                onChange={(event) => setHome({ kind: 'book', sourceId: event.target.value })}
-              >
-                {readySources.length === 0 ? <option value="">No ingested books</option> : null}
-                {readySources.map((source) => (
-                  <option key={source.id} value={source.id}>
-                    {sourceTitle(source)}
-                  </option>
-                ))}
-              </select>
-              <p className="dsn-hint">The book this file belongs to.</p>
-            </>
-          ) : (
-            <>
-              <label className="kproj-label" htmlFor="kproj-source">
-                Class
-              </label>
-              <select
-                id="kproj-source"
-                className="as-wiki__input kproj-select"
-                value={home.kind === 'lessons' ? EVERY_CLASS : selectedLessonId}
-                onChange={(event) => {
-                  const value = event.target.value
-                  setHome(value === EVERY_CLASS ? { kind: 'lessons' } : { kind: 'lesson', lessonId: value })
-                }}
-              >
-                <option value={EVERY_CLASS}>Every class named in the file</option>
-                {lessons.length === 0 ? (
-                  <option value="">{lessonsLoading ? 'Loading classes' : 'No classes yet'}</option>
-                ) : null}
-                {lessons.map((lesson) => (
-                  <option key={lesson.id} value={lesson.id}>
-                    {lesson.title}
-                  </option>
-                ))}
-              </select>
-              {home.kind === 'lessons' ? (
-                <p className="dsn-hint">Each question's term must be the class title.</p>
-              ) : null}
-            </>
-          )}
-        </div>
-        <div className="kproj-field">
-          <label className="kproj-label" htmlFor="kproj-file">
-            JSON file
-          </label>
-          <div className="kproj-file">
-            <input
-              ref={fileInputRef}
-              id="kproj-file"
-              type="file"
-              hidden
-              accept=".json,.zip"
-              onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
-            />
-            <button type="button" className="as-console__cta as-console__cta--ghost" onClick={() => fileInputRef.current?.click()}>
-              ⇪ Upload JSON
-            </button>
-            {file ? <span className="kproj-file__name">{file.name}</span> : null}
-            {file ? (
-              <button type="button" className="kproj-file__clear" onClick={clearUploads}>
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <p className="dsn-hint">
-            Terms, lists, abbreviations, compares, and ELOs are written into the wiki. Questions become practice. A
-            question pack with pictures can be a zip of the JSON and the images.
-          </p>
-        </div>
-        {isJson ? (
-          <div className="kproj-field">
-            <label className="kproj-label" htmlFor="kproj-images">
-              Question images
-            </label>
-            <div className="kproj-file">
-              <input
-                ref={imageInputRef}
-                id="kproj-images"
-                type="file"
-                hidden
-                multiple
-                accept={IMAGE_ACCEPT}
-                onChange={(event) => addImages(event.target.files ? Array.from(event.target.files) : [])}
-              />
-              <button
-                type="button"
-                className="as-console__cta as-console__cta--ghost"
-                disabled={images.length >= MAX_QUESTION_IMAGES}
-                onClick={() => imageInputRef.current?.click()}
-              >
-                ⇪ Add images
-              </button>
-              <span className="kproj-file__name">
-                {images.length} of {MAX_QUESTION_IMAGES}
-              </span>
-              {images.length > 0 ? (
-                <button
-                  type="button"
-                  className="kproj-file__clear"
-                  onClick={() => {
-                    setImages([])
-                    setImageNotice(null)
-                  }}
-                >
-                  Clear all
-                </button>
-              ) : null}
-            </div>
-            {images.length > 0 ? (
-              <ul className="kproj-images">
-                {images.map((image) => (
-                  <li key={image.name} className={status.unused.includes(image.name) ? 'is-unused' : undefined}>
-                    <span>{image.name}</span>
-                    {status.unused.includes(image.name) ? <span className="kproj-images__tag">Not used</span> : null}
-                    <button
-                      type="button"
-                      className="kproj-file__clear"
-                      aria-label={`Remove ${image.name}`}
-                      onClick={() => setImages(images.filter((item) => item !== image))}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <p className={`dsn-hint${status.missing.length > 0 ? ' is-error' : ''}`}>
-              {neededImages.length === 0
-                ? 'No question in this file names an image.'
-                : `${status.attached.length} of ${neededImages.length} images attached.`}
-              {status.missing.length > 0 ? ` Missing: ${status.missing.join(', ')}.` : ''}
-            </p>
-            {imageNotice ? <p className="dsn-hint is-error">{imageNotice}</p> : null}
-            <p className="dsn-hint">
-              Add up to {MAX_QUESTION_IMAGES} PNG, JPEG, or WebP images. Each file name has to match the image filename
-              on its question.
-            </p>
-          </div>
-        ) : null}
-        {tooLarge ? (
-          <p className="dsn-hint is-error">
-            This upload is {formatMegabytes(totalBytes)}. The limit is {formatMegabytes(MAX_REQUEST_BYTES)}. Shrink the
-            images or split the file.
-          </p>
-        ) : null}
       </div>
     </>
   )

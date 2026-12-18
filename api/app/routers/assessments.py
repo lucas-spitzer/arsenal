@@ -7,7 +7,6 @@ from app.config import Settings, get_settings
 from app.access import can_read_flashcards, can_read_library, is_admin
 from app.dependencies.auth import require_admin, require_approved_user
 from app.dependencies.phase import read_phase
-from app.phase import Phase
 from app.dependencies.services import (
     get_artifact_repository,
     get_assessment_repository,
@@ -29,6 +28,8 @@ from app.models.assessment import (
     QuizUpdate,
     ScenarioResponse,
     SignedAssessmentVisual,
+    redact_quiz_key,
+    redact_scenario_key,
 )
 from app.models.auth import CurrentUser
 from app.models.knowledge import KnowledgeRunTitle
@@ -36,20 +37,20 @@ from app.models.library import LibraryCatalogResponse
 from app.models.source import SourceResponse
 from app.models.wiki_entry import WikiEntryResponse, redact_elo_definitions
 from app.models.workspace import WorkspaceResponse
+from app.paging import collect_pages
+from app.perf import academy_timer
+from app.phase import Phase
 from app.qngen.quiz_authoring import QuizAuthoringError, QuizAuthoringService, QuizNotFoundError
 from app.repositories.artifacts import ArtifactRepository
-from app.repositories.assessments import AssessmentRepository
+from app.repositories.assessments import AssessmentIdError, AssessmentRepository
 from app.repositories.knowledge_projects import KnowledgeProjectRepository
 from app.repositories.sources import SourceRepository
 from app.repositories.wiki_entries import WikiEntryRepository
-from app.perf import academy_timer
 from app.repositories.workspaces import WorkspaceRepository
 from app.services.supabase_storage import SupabaseStorageClient
 
 router = APIRouter(tags=["assessments"])
 
-# Supabase returns at most a page. The library has to keep asking.
-_LIBRARY_PAGE = 200
 
 
 async def _readable_row(
@@ -116,19 +117,14 @@ async def list_every_flashcard(
     phase: str | None = None,
 ) -> list[dict[str, Any]]:
     """Every flashcard in the workspace. One page hides a large class guide."""
-    rows: list[dict[str, Any]] = []
-    offset = 0
-    while True:
-        batch = await assessments.list_flashcards(
+    return await collect_pages(
+        lambda *, limit, offset: assessments.list_flashcards(
             workspace_id,
             phase=phase,
-            limit=_LIBRARY_PAGE,
+            limit=limit,
             offset=offset,
         )
-        rows.extend(batch)
-        if len(batch) < _LIBRARY_PAGE:
-            return rows
-        offset += _LIBRARY_PAGE
+    )
 
 
 async def list_every_quiz(
@@ -138,14 +134,14 @@ async def list_every_quiz(
     phase: str | None = None,
 ) -> list[dict[str, Any]]:
     """Every quiz in the workspace. One page hides older class packs from Library."""
-    rows: list[dict[str, Any]] = []
-    offset = 0
-    while True:
-        batch = await assessments.list_quizzes(workspace_id, phase=phase, limit=_LIBRARY_PAGE, offset=offset)
-        rows.extend(batch)
-        if len(batch) < _LIBRARY_PAGE:
-            return rows
-        offset += _LIBRARY_PAGE
+    return await collect_pages(
+        lambda *, limit, offset: assessments.list_quizzes(
+            workspace_id,
+            phase=phase,
+            limit=limit,
+            offset=offset,
+        )
+    )
 
 
 def with_unsigned_visuals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -155,6 +151,33 @@ def with_unsigned_visuals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         visual = _visual(row)
         prepared.append({**row, "visual": visual_for_response(visual, None)})
     return prepared
+
+
+def catalog_for_reader(catalog: LibraryCatalogResponse, user: CurrentUser) -> LibraryCatalogResponse:
+    """Admins keep answer keys. Students and observers get the stem and the shown options."""
+    if is_admin(user):
+        return catalog
+    return catalog.model_copy(
+        update={
+            "flashcards": [],
+            "quizzes": [redact_quiz_key(quiz) for quiz in catalog.quizzes],
+            "scenarios": [redact_scenario_key(scenario) for scenario in catalog.scenarios],
+        }
+    )
+
+
+def _quizzes_for(user: CurrentUser, rows: list[dict[str, Any]]) -> list[QuizResponse]:
+    quizzes = [QuizResponse.model_validate(row) for row in rows]
+    if is_admin(user):
+        return quizzes
+    return [redact_quiz_key(quiz) for quiz in quizzes]
+
+
+def _scenarios_for(user: CurrentUser, rows: list[dict[str, Any]]) -> list[ScenarioResponse]:
+    scenarios = [ScenarioResponse.model_validate(row) for row in rows]
+    if is_admin(user):
+        return scenarios
+    return [redact_scenario_key(scenario) for scenario in scenarios]
 
 
 async def load_library_catalog(
@@ -267,8 +290,7 @@ async def get_library(
             reveal_elo_answers=is_admin(user),
             phase=phase,
         )
-        if not can_read_flashcards(user):
-            catalog = catalog.model_copy(update={"flashcards": []})
+        catalog = catalog_for_reader(catalog, user)
         marks.set(
             sources=len(catalog.sources),
             artifacts=len(catalog.artifacts),
@@ -292,16 +314,19 @@ async def sign_library_visuals(
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AssessmentVisualSignResponse:
-    visuals = await sign_assessment_visuals(
-        workspace_id=workspace.id,
-        user=user,
-        assessments=assessments,
-        storage=storage,
-        settings=settings,
-        flashcard_ids=payload.flashcard_ids,
-        quiz_ids=payload.quiz_ids,
-        scenario_ids=payload.scenario_ids,
-    )
+    try:
+        visuals = await sign_assessment_visuals(
+            workspace_id=workspace.id,
+            user=user,
+            assessments=assessments,
+            storage=storage,
+            settings=settings,
+            flashcard_ids=payload.flashcard_ids,
+            quiz_ids=payload.quiz_ids,
+            scenario_ids=payload.scenario_ids,
+        )
+    except AssessmentIdError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     return AssessmentVisualSignResponse(visuals=visuals)
 
 
@@ -373,7 +398,7 @@ async def get_flashcard(
 )
 async def list_quizzes(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
-    _: Annotated[CurrentUser, Depends(require_approved_user)],
+    user: Annotated[CurrentUser, Depends(require_approved_user)],
     assessments: Annotated[AssessmentRepository, Depends(get_assessment_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -386,7 +411,7 @@ async def list_quizzes(
         offset=offset,
     )
     signed = await with_signed_visuals(rows, storage, settings)
-    return [QuizResponse.model_validate(row) for row in signed]
+    return _quizzes_for(user, signed)
 
 
 @router.get("/quizzes/{quiz_id}", response_model=QuizResponse)
@@ -411,7 +436,7 @@ async def get_quiz(
         )
 
     signed = await with_signed_visuals([row], storage, settings)
-    return QuizResponse.model_validate(signed[0])
+    return _quizzes_for(user, signed)[0]
 
 
 @router.patch("/quizzes/{quiz_id}", response_model=QuizResponse)
@@ -452,7 +477,7 @@ async def delete_quiz(
 )
 async def list_scenarios(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
-    _: Annotated[CurrentUser, Depends(require_approved_user)],
+    user: Annotated[CurrentUser, Depends(require_approved_user)],
     assessments: Annotated[AssessmentRepository, Depends(get_assessment_repository)],
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -465,7 +490,7 @@ async def list_scenarios(
         offset=offset,
     )
     signed = await with_signed_visuals(rows, storage, settings)
-    return [ScenarioResponse.model_validate(row) for row in signed]
+    return _scenarios_for(user, signed)
 
 
 @router.get("/scenarios/{scenario_id}", response_model=ScenarioResponse)
@@ -490,4 +515,4 @@ async def get_scenario(
         )
 
     signed = await with_signed_visuals([row], storage, settings)
-    return ScenarioResponse.model_validate(signed[0])
+    return _scenarios_for(user, signed)[0]

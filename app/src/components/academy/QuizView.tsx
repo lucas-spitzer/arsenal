@@ -1,6 +1,5 @@
 import { Info, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useAtlas } from '../../features/atlas/atlasContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -17,6 +16,7 @@ import {
 import { markAcademy } from '../../lib/academyPerf'
 import { stemPicture } from '../../lib/assessmentVisual'
 import { sourceDisplayName } from '../../lib/sourceDisplay'
+import type { Source } from '../../lib/workspaceApi'
 import { useLessons } from '../../lib/useLessons'
 import { AssessmentPicture } from './AssessmentPicture'
 import { ChoiceOptions } from './ChoiceOptions.tsx'
@@ -57,7 +57,6 @@ export function QuizView({
   const [feedback, setFeedback] = useState<AnswerSubmitResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [examNoticeOpen, setExamNoticeOpen] = useState(false)
   const [finished, setFinished] = useState(false)
   const [misses, setMisses] = useState<Miss[]>([])
   const [apGained, setApGained] = useState(0)
@@ -85,6 +84,18 @@ export function QuizView({
     return [...sourceOpts, ...lessonOpts].filter((row) => row.count >= 10)
   }, [sources, lessons, quizzes])
   const subjectReady = subjectOptions.some((row) => row.kind === subjectKind && row.id === subjectId)
+  const tacticsSource = useMemo(
+    () => (phase === 'II' ? sources.find(isTacticsSource) ?? null : null),
+    [phase, sources],
+  )
+  const tacticsReady = Boolean(tacticsSource)
+
+  useEffect(() => {
+    if (!tacticsSource) return
+    setMode('subject')
+    setSubjectKind('source')
+    setSubjectId(tacticsSource.id)
+  }, [tacticsSource])
 
   const questions = attempt?.questions ?? []
   const current: ExamQuestion | null = questions[index] ?? null
@@ -94,11 +105,14 @@ export function QuizView({
   const isLast = index >= questions.length - 1
 
   const begin = async () => {
-    if (phase === 'II') {
-      setExamNoticeOpen(true)
+    if (!activeWorkspace) return
+    const examType: Mode = phase === 'II' ? 'subject' : mode
+    const examSubjectKind: SubjectKind = phase === 'II' ? 'source' : subjectKind
+    const examSubjectId = phase === 'II' ? tacticsSource?.id ?? '' : subjectId
+    if (phase === 'II' && !examSubjectId) {
+      setError('MCDP 1-3 Tactics is not available yet.')
       return
     }
-    if (!activeWorkspace) return
     setError(null)
     setFinished(false)
     setMisses([])
@@ -110,9 +124,9 @@ export function QuizView({
     setAnswered({})
     try {
       const next = await startExam(activeWorkspace.id, {
-        exam_type: mode,
-        subject_kind: mode === 'subject' ? subjectKind : null,
-        subject_id: mode === 'subject' ? subjectId || null : null,
+        exam_type: examType,
+        subject_kind: examType === 'subject' ? examSubjectKind : null,
+        subject_id: examType === 'subject' ? examSubjectId || null : null,
       }, phase)
       setAttempt(next)
     } catch (caught) {
@@ -243,16 +257,21 @@ export function QuizView({
       <StudyHead
         eyebrow="Knowledge check"
         title="Quiz"
-        description="A full exam draws thirty questions. Subject exams draw ten from one source or class."
+        description={
+          phase === 'II'
+            ? 'Ten questions from MCDP 1-3 Tactics.'
+            : 'A full exam draws thirty questions. Subject exams draw ten from one source or class.'
+        }
       />
 
       <div className="study-stage study-stage--wide">
         {!attempt ? (
           <div className="quiz__launch">
             <div className="quiz__launch-copy">
-              <h2>Choose a graded practice exam</h2>
+              <h2>{phase === 'II' ? 'MCDP 1-3 Tactics' : 'Choose a graded practice exam'}</h2>
             </div>
             <div className="quiz__picks quiz__picks--launch">
+              {phase === 'II' ? null : (
               <div className="disc__seg quiz__launch-seg" role="group" aria-label="Exam mode">
                 <button
                   type="button"
@@ -269,7 +288,8 @@ export function QuizView({
                   Subject Exam (10)
                 </button>
               </div>
-              {mode === 'subject' ? (
+              )}
+              {phase !== 'II' && mode === 'subject' ? (
                 <label className="lib__select lib__select--wide">
                   <span className="lib__select-label">Subject</span>
                   <select
@@ -295,7 +315,7 @@ export function QuizView({
                 type="button"
                 className="study__btn study__btn--primary quiz__launch-cta"
                 onClick={() => void begin()}
-                disabled={mode === 'subject' && !subjectReady}
+                disabled={phase === 'II' ? !tacticsReady : mode === 'subject' && !subjectReady}
               >
                 Start exam
               </button>
@@ -386,47 +406,14 @@ export function QuizView({
           </>
         ) : null}
       </div>
-      {examNoticeOpen ? <PhaseExamNotice onClose={() => setExamNoticeOpen(false)} /> : null}
     </section>
   )
 }
 
-function PhaseExamNotice({ onClose }: { onClose: () => void }) {
-  const panelRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    panelRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  return createPortal(
-    <div className="quiz__notice-backdrop" onClick={onClose} role="presentation">
-      <div
-        ref={panelRef}
-        className="quiz__notice"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="quiz-phase-notice-title"
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h2 id="quiz-phase-notice-title">Exam not available</h2>
-        <p>
-          Phase II exam material has not been loaded yet. Select Phase I in the top right to practice
-          previous material.
-        </p>
-        <button type="button" className="study__btn study__btn--primary" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>,
-    document.body,
-  )
+/** MCDP 1-3 Tactics. Other 1-series publications stay off the Phase II exam. */
+function isTacticsSource(source: Source): boolean {
+  const slug = source.slug.toLowerCase()
+  if (slug.includes('1-3') && slug.includes('tactic')) return true
+  const name = sourceDisplayName(source).toLowerCase()
+  return name.includes('1-3') && name.includes('tactic')
 }

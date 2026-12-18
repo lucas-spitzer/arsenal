@@ -249,12 +249,3 @@ class AtlasRepository:
             columns="email,role,name,rank",
             order="name.asc.nullslast",
         )
-
-    async def list_auth_users_by_emails(self, emails: list[str]) -> list[dict[str, Any]]:
-        """Map roster emails to auth.users via a view-free REST lookup is unavailable.
-
-        Callers should use the Auth Admin API when needed. This helper is a stub
-        kept for repository symmetry; prefer SupabaseService for user id resolution.
-        """
-        del emails
-        return []

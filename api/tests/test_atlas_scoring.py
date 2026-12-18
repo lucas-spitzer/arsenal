@@ -6,6 +6,7 @@ from app.services.atlas_exams import (
     assemble_full_practice,
     assemble_subject_exam,
     eligible_quizzes,
+    is_tactics_source,
 )
 from app.services.atlas_scoring import (
     leaderboard_stats,
@@ -14,6 +15,17 @@ from app.services.atlas_scoring import (
     sort_leaderboard_rows,
     sum_points,
 )
+
+
+def test_tactics_source_is_mcdp_1_3_only() -> None:
+    tactics = {"slug": "mcdp-1-3-tactics", "filename": "MCDP 1-3 Tactics.pdf", "source_metadata": {}}
+    by_name = {"slug": "pub", "filename": "notes.pdf", "source_metadata": {"display_name": "1-3 Tactics"}}
+    warfighting = {"slug": "mcdp-1", "filename": "MCDP 1 Warfighting.pdf", "source_metadata": {}}
+    other = {"slug": "mcdp-1-4", "filename": "MCDP 1-4 Competing.pdf", "source_metadata": {}}
+    assert is_tactics_source(tactics)
+    assert is_tactics_source(by_name)
+    assert not is_tactics_source(warfighting)
+    assert not is_tactics_source(other)
 
 
 def test_first_correct_is_five_points() -> None:

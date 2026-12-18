@@ -117,9 +117,10 @@ export function discussionSections(entries: WikiEntry[]): DiscussionSection[] {
 }
 
 /**
- * Batches grouped under their source, sources sorted by name. Batches keep the
- * order from `discussionSections` (oldest first). A batch whose source is
- * missing or unknown falls under "Unassigned", listed last.
+ * One group per workspace source, plus "Unassigned" when a batch has no known
+ * source. A source with no preset questions is still listed, with an empty
+ * batch list. Sources sort by name. Unassigned is last. Batches keep the
+ * order from `discussionSections` (oldest first).
  */
 export function discussionSourceGroups(
   sections: DiscussionSection[],
@@ -137,6 +138,11 @@ export function discussionSourceGroups(
       continue
     }
     groups.set(sourceId, { sourceId, name: name ?? UNASSIGNED_SOURCE_NAME, sections: [section] })
+  }
+
+  for (const source of sources) {
+    if (groups.has(source.id)) continue
+    groups.set(source.id, { sourceId: source.id, name: source.name, sections: [] })
   }
 
   return [...groups.values()].sort((left, right) => {

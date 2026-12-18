@@ -344,7 +344,7 @@ def _paragraph_rows_for_chapter(
     return [
         segments[segment_id]
         for segment_id in chapter.get("segment_ids") or []
-        if segment_id in segments and segments[segment_id].get("kind") == "paragraph"
+        if segment_id in segments and segments[segment_id].get("kind") in {"paragraph", "figure"}
     ]
 
 

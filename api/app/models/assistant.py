@@ -63,10 +63,20 @@ class DiscussionThreadResponse(BaseModel):
     title: str
     submode: DiscussionSubmode
     source_id: str | None = None
+    all_sources: bool = False
     lesson_id: str | None = None
     wiki_entry_id: str | None = None
     created_at: str
     updated_at: str
+
+
+class DiscussionVisualResponse(BaseModel):
+    """Signed study figure. The storage path stays on the row."""
+
+    url: str | None = None
+    alt: str
+    width: int
+    height: int
 
 
 class DiscussionMessageResponse(BaseModel):
@@ -75,6 +85,7 @@ class DiscussionMessageResponse(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     citations: list[Citation] = Field(default_factory=list)
+    visual: DiscussionVisualResponse | None = None
     created_at: str
 
 
@@ -86,11 +97,16 @@ class CreateDiscussionThreadRequest(BaseModel):
     title: str
     submode: DiscussionSubmode = "tbs"
     source_id: str | None = None
+    # Search every document source in this phase and workspace. Clears source_id.
+    all_sources: bool = False
     lesson_id: str | None = None
     # Canonical ELO. Its question is the student's first message; the tutor answers it.
     # The stored definition stays server-side.
     wiki_entry_id: str | None = None
-    # Assistant welcome for a thread the student starts without an ELO.
+    # The student's own opening question. Saved as their first message and
+    # answered when it fits the selected source. All sources skips that check.
+    opening_question: str | None = None
+    # Tutor welcome when the thread is not a student question, such as Discuss this class.
     seed_prompt: str | None = None
 
 

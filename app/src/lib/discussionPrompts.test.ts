@@ -142,4 +142,19 @@ describe('discussionSourceGroups', () => {
     expect(unassigned.sourceId).toBeNull()
     expect(unassigned.sections.map((section) => section.key)).toEqual(['orphan-batch', 'gone-batch'])
   })
+
+  it('lists a source that has no preset questions', () => {
+    const groups = discussionSourceGroups(sections, [
+      ...sources,
+      { id: 'book-3', name: 'Chapter 1' },
+    ])
+
+    expect(groups.map((group) => group.name)).toEqual([
+      'AFO',
+      'Chapter 1',
+      'Warfighting',
+      'Unassigned',
+    ])
+    expect(groups.find((group) => group.sourceId === 'book-3')?.sections).toEqual([])
+  })
 })

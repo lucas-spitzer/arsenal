@@ -207,14 +207,14 @@ export async function getStudyCatalog(): Promise<StudyCatalog> {
   return apiRequest<StudyCatalog>('/study-material/catalog')
 }
 
-export async function listStudyMaterials(workspaceId: string, phase?: Phase): Promise<StudyMaterial[]> {
+export async function listStudyMaterials(workspaceId: string, phase?: Phase | null): Promise<StudyMaterial[]> {
   return apiRequest<StudyMaterial[]>(withPhase(`/workspaces/${workspaceId}/study-materials`, phase))
 }
 
 export async function createStudyMaterial(
   workspaceId: string,
   payload: { title: string; theme_id: string; template_id: string; options: StudyMaterialOptions },
-  phase?: Phase,
+  phase?: Phase | null,
 ): Promise<StudyMaterial> {
   return apiRequest<StudyMaterial>(withPhase(`/workspaces/${workspaceId}/study-materials`, phase), {
     method: 'POST',

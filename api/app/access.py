@@ -1,6 +1,7 @@
 from fastapi import HTTPException, status
 
 from app.models.auth import CurrentUser
+from app.phase import Phase, normalize_phase
 
 ADMIN_ROLE = "admin"
 STUDENT_ROLE = "student"
@@ -38,6 +39,23 @@ def is_platoon_reader(user: CurrentUser) -> bool:
 
 def is_platoon_workspace(name: str | None) -> bool:
     return (name or "").strip().casefold() == PLATOON_WORKSPACE_NAME.casefold()
+
+
+def catalog_phase(name: str | None, phase: str | None) -> Phase | None:
+    """Phase scope for a workspace. Other workspaces see every phase."""
+    if not is_platoon_workspace(name):
+        return None
+    return normalize_phase(phase)
+
+
+def forbid_outside_platoon(name: str | None, *, feature: str) -> None:
+    """Leaderboard and calendar exist only for The Basic School."""
+    if is_platoon_workspace(name):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"{feature} is only available in The Basic School.",
+    )
 
 
 def counts_on_leaderboard(role: str | None) -> bool:

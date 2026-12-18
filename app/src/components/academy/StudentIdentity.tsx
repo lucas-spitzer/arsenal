@@ -2,12 +2,15 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { signOut } from '../../features/auth/authService'
 import { useAuth } from '../../features/auth/authContext'
 import { useAtlas } from '../../features/atlas/atlasContext'
+import { isPlatoonWorkspace } from '../../features/auth/access'
+import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { AWARD_LABELS, awardsForRank } from '../../lib/leaderboardRewards'
 import { AwardMarks } from './AwardMarks'
 import { RankMark } from './RankMark'
 
 export function StudentIdentity() {
   const { approvedUser, user } = useAuth()
+  const { activeWorkspace } = useWorkspace()
   const { me } = useAtlas()
   const [open, setOpen] = useState(false)
   const panelId = useId()
@@ -16,7 +19,7 @@ export function StudentIdentity() {
   const name = approvedUser?.name ?? approvedUser?.email ?? user?.email ?? 'Student'
   const rank = approvedUser?.rank ?? null
   const ap = me?.lifetime_ap ?? 0
-  const awards = awardsForRank(me?.phase_i_rank)
+  const awards = isPlatoonWorkspace(activeWorkspace?.name) ? awardsForRank(me?.phase_i_rank) : []
 
   useEffect(() => {
     if (!open) return

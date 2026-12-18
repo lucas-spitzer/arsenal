@@ -7,6 +7,7 @@ import httpx
 from app.access import normalize_access_role
 from app.config import Settings
 from app.models.auth import CurrentUser
+from app.postgrest_filters import PostgrestFilterError, eq_email
 from app.services.http_client import shared_client
 
 USER_CACHE_SECONDS = 60
@@ -121,6 +122,13 @@ class SupabaseService:
 
     async def _get_approved_user(self, email: str) -> dict[str, Any]:
         try:
+            email_filter = eq_email(email)
+        except PostgrestFilterError as exc:
+            raise SupabaseUserNotApprovedError(
+                "This account is not approved for Arsenal access.",
+            ) from exc
+
+        try:
             response = await shared_client().get(
                 f"{self.settings.supabase_url}/rest/v1/approved_users",
                 headers={
@@ -130,7 +138,7 @@ class SupabaseService:
                 },
                 params={
                     "select": "email,role,is_active,name,rank",
-                    "email": f"eq.{email}",
+                    "email": email_filter,
                     "is_active": "eq.true",
                     "limit": "1",
                 },

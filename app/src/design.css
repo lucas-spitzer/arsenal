@@ -462,6 +462,10 @@ button.dsn-page__section:hover { background: rgba(132, 117, 78, 0.08); }
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
 }
+.kproj-switch button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .kproj-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .kproj-list__item {
   width: 100%;

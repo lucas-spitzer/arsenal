@@ -29,12 +29,15 @@ function freshUrl(key: string): string | null {
   return hit.url
 }
 
+const SIGN_ERROR = 'Images did not load. The text is still here.'
+
 export function useSignedVisuals<T extends { id: string; visual?: VisualWithUrl | null }>(
   workspaceId: string | null,
   kind: AssessmentVisualKind,
   rows: T[],
-): T[] {
+): { rows: T[]; signError: string | null } {
   const [signed, setSigned] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const [signError, setSignError] = useState<string | null>(null)
   const pendingKey = rows
     .filter((row) => row.visual && !row.visual.url && !freshUrl(cacheKey(kind, row.id)))
     .map((row) => row.id)
@@ -52,6 +55,7 @@ export function useSignedVisuals<T extends { id: string; visual?: VisualWithUrl 
           signedUrls.set(cacheKey(kind, visual.id), { url: visual.url, expiresAt })
         }
         if (!cancelled) {
+          setSignError(null)
           setSigned((current) => {
             const next = new Map(current)
             for (const visual of visuals) next.set(visual.id, visual.url)
@@ -60,7 +64,7 @@ export function useSignedVisuals<T extends { id: string; visual?: VisualWithUrl 
         }
       })
       .catch(() => {
-        // Study text still works when a signature request fails.
+        if (!cancelled) setSignError(SIGN_ERROR)
       })
     return () => {
       cancelled = true
@@ -72,5 +76,5 @@ export function useSignedVisuals<T extends { id: string; visual?: VisualWithUrl 
     const cached = freshUrl(cacheKey(kind, row.id))
     if (cached) urls.set(row.id, cached)
   }
-  return applySignedUrls(rows, urls)
+  return { rows: applySignedUrls(rows, urls), signError }
 }

@@ -5,9 +5,10 @@ from typing import Any
 # deconstruct-document with three structuring stages:
 #   normalize -> trim -> structure
 # Structure produces the chapter/section model (taking over chapter grouping
-# from the removed deconstruct-document), and the chunk step turns that model
-# into both ndr_segments and document_chapters. Structure validation runs only
-# when an electronic book is requested, immediately before web enrichment.
+# from the removed deconstruct-document). restyle-figures crops each captioned
+# figure and redraws it before chunk turns the model into ndr_segments and
+# document_chapters. Structure validation runs only when an electronic book is
+# requested, immediately before web enrichment.
 #
 # Knowledge no longer comes from an extraction stage: wiki entries are
 # produced by the wiki_knowledge production-run stages, then managed in Academy.
@@ -48,6 +49,14 @@ BASE_PIPELINE: list[dict[str, Any]] = [
         "module": "intellex",
         "stage_id": "structure-document",
         "stage_version": "1.5",
+        "status": "pending",
+    },
+    {
+        "step": "restyle-figures",
+        "type": "stage",
+        "module": "intellex",
+        "stage_id": "restyle-figures",
+        "stage_version": "1.0",
         "status": "pending",
     },
     {

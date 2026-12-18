@@ -2,23 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { sourceDisplayName } from '../../lib/sourceDisplay'
 import type { LibraryArtifactKind, LibraryArtifactUploadRequest, Source } from '../../lib/workspaceApi'
 import { ErrorBanner } from './ErrorBanner'
-import { FoundryDialog } from './FoundryDialog'
 
 const FILE_ACCEPT: Record<LibraryArtifactKind, string> = {
   audiobook: '.mp3,audio/mpeg',
   knowledge: '.json,application/json',
 }
 
-export function UploadArtifactsDialog({
-  open,
+export function ArtifactUploadForm({
   sources,
   onClose,
   onUpload,
+  onBusyChange,
 }: {
-  open: boolean
   sources: Source[]
   onClose: () => void
   onUpload: (request: LibraryArtifactUploadRequest) => Promise<void>
+  onBusyChange?: (busy: boolean) => void
 }) {
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? '')
   const [artifactType, setArtifactType] = useState<LibraryArtifactKind>('audiobook')
@@ -34,6 +33,7 @@ export function UploadArtifactsDialog({
     event.preventDefault()
     if (!selectedSourceId || !title.trim() || !file || isUploading) return
     setIsUploading(true)
+    onBusyChange?.(true)
     setError(null)
     try {
       await onUpload({
@@ -45,11 +45,11 @@ export function UploadArtifactsDialog({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Upload failed.')
       setIsUploading(false)
+      onBusyChange?.(false)
     }
   }
 
   return (
-    <FoundryDialog title="Upload Artifacts" open={open} onClose={isUploading ? () => undefined : onClose}>
       <form className="as-console__dialog-form" onSubmit={(event) => void handleSubmit(event)}>
         {error ? <ErrorBanner message={error} /> : null}
         <label className="as-console__field-label" htmlFor="artifact-source">
@@ -127,6 +127,5 @@ export function UploadArtifactsDialog({
           </button>
         </div>
       </form>
-    </FoundryDialog>
   )
 }

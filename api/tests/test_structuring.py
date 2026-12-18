@@ -119,6 +119,7 @@ def test_normalize_preserves_compact_layout_provenance() -> None:
     assert elements[0].min_layout_confidence == pytest.approx(0.81)
     assert elements[0].max_layout_confidence == pytest.approx(0.94)
     assert elements[0].layout_fragment_count == 2
+    assert elements[0].bbox is None
     assert elements[0].to_dict()["layout_labels"] == ["paragraph_title", "text"]
 
 
@@ -874,23 +875,28 @@ def test_classify_joins_sentence_around_omitted_figure_and_caption() -> None:
             "in either combat or other military operations. In war, tactics "
             "focuses on the application of combat power."
         ),
-        "An image is not included here. It shows the levels of war.",
+        "Figure 1. The Levels of War.",
     ]
     assert "mission  in" not in paragraphs[0].md
     assert "Figure 1" not in paragraphs[0].md
     assert book.dropped_nontext == {"image": 1, "caption": 1}
 
+    assert paragraphs[1].figure is not None
+    assert paragraphs[1].md == "Figure 1. The Levels of War."
+    assert "Figure 1" not in paragraphs[0].md
+
     xhtml = book_to_epub_chapters(book)[0]["xhtml_body"]
     assert xhtml.count("<p>") == 2
     assert "particular mission in either combat" in xhtml
-    assert "Figure 1" not in xhtml
-    assert "An image is not included here. It shows the levels of war." in xhtml
+    assert "Figure 1. The Levels of War." in xhtml
+    assert "An image is not included here" not in xhtml
 
     segments, _ = build_segments_and_chapters(book, source_id="src-1", workspace_id="ws-1")
     body_segments = [segment for segment in segments if segment["kind"] == "paragraph"]
-    assert len(body_segments) == 2
+    figure_segments = [segment for segment in segments if segment["kind"] == "figure"]
+    assert len(body_segments) == 1
     assert "particular mission in either combat" in body_segments[0]["text"]
-    assert body_segments[1]["text"] == "An image is not included here. It shows the levels of war."
+    assert figure_segments[0]["text"] == "Figure 1. The Levels of War."
 
 
 def test_classify_keeps_epigraph_quotes_and_attributions_separate() -> None:
@@ -1515,6 +1521,38 @@ def test_validate_rejects_a_changed_chapter_number() -> None:
         validate_against_pdf(book, pdf)
 
 
+def test_validate_accepts_a_scan_with_no_text_layer() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="Chapter 1 Today's Security Professional",
+            page=1,
+            intro=[Paragraph(md="Security professionals protect systems.", page=1)] * 3,
+            sections=[Section(title="Cybersecurity Objectives", page=2, body=[])],
+        ),
+    ])
+
+    report = validate_against_pdf(book, _pdf_with_pages([""]))
+
+    assert report["valid"] is True
+    assert report["checked"]["text_layer"] is False
+    assert report["warnings"] == [
+        "PDF has no text layer, so chapter and section titles were not checked against the file.",
+    ]
+
+
+def test_validate_still_rejects_front_matter_on_a_scan() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="FOREWORD",
+            page=1,
+            intro=[Paragraph(md="A note from the author.", page=1)] * 3,
+        ),
+    ])
+
+    with pytest.raises(StructureValidationError, match="Front/back-matter heading leaked"):
+        validate_against_pdf(book, _pdf_with_pages([""]))
+
+
 def test_validate_still_raises_for_unsupported_section_title() -> None:
     _, book = _build_book()
     book.chapters[0].sections[0].title = "INVENTED SECTION"
@@ -1650,7 +1688,7 @@ def test_note_and_exam_note_are_subsections() -> None:
     }
 
 
-def test_figure_caption_becomes_an_image_note_without_a_text_layer() -> None:
+def test_figure_caption_becomes_a_slot_without_a_text_layer() -> None:
     pages = [
         _page(1, [
             _item("heading", "# Chapter 1", value="Chapter 1", level=1),
@@ -1685,15 +1723,113 @@ def test_figure_caption_becomes_an_image_note_without_a_text_layer() -> None:
     elements, _ = normalize_structured_pages(pages)
     book = classify(elements, pdf_pages=[""])
 
+    slot = book.chapters[0].intro[1]
     assert [paragraph.md for paragraph in book.chapters[0].intro] == [
         "The chapter introduces the objectives.",
         (
-            "An image is not included here. It shows the three key objectives of "
-            "cybersecurity programs are confidentiality integrity and availability."
+            "FIGURE 1.1 The three key objectives of cybersecurity programs are "
+            "confidentiality, integrity, and availability."
         ),
         "Confidentiality ensures unauthorized individuals cannot gain access to sensitive information.",
     ]
+    assert slot.figure is not None
+    assert slot.figure["bbox"] is None
     assert book.chapters[0].sections == []
+
+
+def test_underlined_figure_caption_keeps_a_plain_slot_and_bbox() -> None:
+    pages = [
+        _page(1, [
+            _item("heading", "# Chapter 1", value="Chapter 1", level=1),
+            _item(
+                "image",
+                "cia-triad.png",
+                value="cia-triad.png",
+                bbox=[
+                    {"x": 0.1, "y": 0.2, "w": 0.5, "h": 0.3, "label": "image"},
+                    {"x": 0.2, "y": 0.25, "w": 0.2, "h": 0.1, "label": "image"},
+                ],
+            ),
+            _item(
+                "text",
+                "<u>FIGURE 1.1</u> The three key objectives of cybersecurity programs are "
+                "confidentiality, integrity, and availability.",
+                value=(
+                    "<u>FIGURE 1.1</u> The three key objectives of cybersecurity programs are "
+                    "confidentiality, integrity, and availability."
+                ),
+            ),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    assert elements[1].bbox == (0.1, 0.2, 0.6, 0.5)
+    book = classify(elements, pdf_pages=[""])
+
+    slot = book.chapters[0].intro[0]
+    assert slot.figure is not None
+    assert slot.figure["bbox"] == [0.1, 0.2, 0.6, 0.5]
+    assert slot.md == (
+        "FIGURE 1.1 The three key objectives of cybersecurity programs are "
+        "confidentiality, integrity, and availability."
+    )
+    assert "<u>" not in slot.md
+    assert flatten_markdown("<u>FIGURE 1.1</u> The triad.") == "FIGURE 1.1 The triad."
+
+
+def test_described_figure_uses_the_image_labeled_box() -> None:
+    caption = (
+        "FIGURE 1.1 The three key objectives of cybersecurity programs are "
+        "confidentiality, integrity, and availability."
+    )
+    pages = [
+        _page(3, [
+            _item("heading", "# Chapter 1", value="Chapter 1", level=1),
+            _item(
+                "text",
+                "icon: Triangular diagram showing Confidentiality, Integrity, and Availability",
+                value="icon: Triangular diagram showing Confidentiality, Integrity, and Availability",
+                bbox=[{"x": 76, "y": 51, "w": 460, "h": 324, "label": "image"}],
+            ),
+            _item(
+                "text",
+                f"**<u>{caption}</u>**",
+                value=f"<u>{caption}</u>",
+            ),
+            _item(
+                "text",
+                "Confidentiality ensures that unauthorized individuals are not able to gain access.",
+                value="Confidentiality ensures that unauthorized individuals are not able to gain access.",
+            ),
+        ]),
+        _page(5, [
+            _item(
+                "text",
+                "drawing: Triangle diagram showing Disclosure, Alteration, and Denial",
+                value="drawing: Triangle diagram showing Disclosure, Alteration, and Denial",
+                bbox=[{"x": 77, "y": 93, "w": 458, "h": 322, "label": "image"}],
+            ),
+            _item(
+                "text",
+                "**<u>FIGURE 1.2</u>** The three key threats.",
+                value="<u>FIGURE 1.2</u> The three key threats.",
+            ),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    book = classify(elements, pdf_pages=[""])
+    body = " ".join(paragraph.md for paragraph in book.chapters[0].intro)
+
+    assert "icon:" not in body
+    assert "drawing:" not in body
+    assert "Triangular diagram" not in body
+    slots = [paragraph for paragraph in book.chapters[0].intro if paragraph.figure]
+    assert [paragraph.md for paragraph in slots] == [
+        caption,
+        "FIGURE 1.2 The three key threats.",
+    ]
+    assert slots[0].figure["bbox"] == [76, 51, 536, 375]
+    assert slots[1].figure["bbox"] == [77, 93, 535, 415]
+    assert "<u>" not in slots[0].md
 
 
 def test_objectives_banner_is_not_a_header_and_lists_stay_body() -> None:
@@ -1794,3 +1930,98 @@ def test_validate_rejects_review_questions_and_allows_note() -> None:
     book.chapters[0].sections[0].title = "Review Questions"
     with pytest.raises(StructureValidationError, match="Review Questions"):
         validate_against_pdf(book, pdf)
+
+
+_RANSOM_ITEMS = [
+    "Command and control (C&C) traffic and/or contact to known malicious IP addresses",
+    "Use of legitimate tools in abnormal ways to retain control of the compromised system",
+    "Lateral movement processes that seek to attack or gain information about other systems or devices inside the same trust boundaries",
+    "Encryption of files",
+    "Notices to end users of the encryption process with demands for ransom",
+    "Data exfiltration behaviors, including large file transfers",
+]
+_WORM_ITEMS = [
+    "Known malicious files",
+    "Downloads of additional components from remote systems",
+    "Command and control contact to remote systems",
+    "Malicious behaviors using system commands for injection and other activities, including use of cmd.exe, msiexec.exe, and others",
+    "Hands-on-keyboard attacker activity",
+]
+
+
+def _bullet_md(items: list[str]) -> str:
+    return "\n".join(f"* {item}" for item in items)
+
+
+def test_flatten_keeps_each_bullet_on_its_own_line() -> None:
+    ransom = flatten_markdown(_bullet_md(_RANSOM_ITEMS))
+    worm = flatten_markdown(_bullet_md(_WORM_ITEMS))
+
+    assert ransom.splitlines() == _RANSOM_ITEMS
+    assert worm.splitlines() == _WORM_ITEMS
+    assert "* Hands-on-keyboard" not in worm
+    assert "Encryption of files Notices" not in ransom
+
+
+def test_flatten_keeps_emphasis_inside_a_bullet() -> None:
+    md = "* Use *legitimate* tools\n* Encryption of **files**"
+    display = display_markdown(md)
+    assert flatten_markdown(md) == "Use legitimate tools\nEncryption of files"
+    assert display == "Use *legitimate* tools\nEncryption of **files**"
+    assert display is not None
+    assert len(display.split()) == len(flatten_markdown(md).split())
+
+
+def test_link_between_at_and_period_stays_one_sentence() -> None:
+    url = "www.cisa.gov/news-events/cybersecurity-advisories/aa23-061a"
+    pages = [
+        _page(3, [
+            _item("heading", "# Chapter 3", value="Chapter 3", level=1),
+            _item("heading", "# Malicious Code", value="Malicious Code", level=1),
+            _item(
+                "text",
+                "including a detailed list of specific IoCs, at",
+                value="including a detailed list of specific IoCs, at",
+            ),
+            _item("link", f"[{url}](https://{url})", value=url),
+            _item("text", ".", value="."),
+            _item(
+                "text",
+                "One of the most important defenses.",
+                value="One of the most important defenses.",
+            ),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    book = classify(elements)
+    paragraphs = [
+        paragraph.md
+        for chapter in book.chapters
+        for paragraph in chapter.intro
+    ] + [
+        paragraph.md
+        for chapter in book.chapters
+        for section in chapter.sections
+        for paragraph in section.body
+    ]
+
+    assert paragraphs == [
+        f"including a detailed list of specific IoCs, at {url}.",
+        "One of the most important defenses.",
+    ]
+
+
+def test_epub_renders_bullets_as_a_list() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="Chapter 3 Malicious Code",
+            page=7,
+            intro=[Paragraph(md=_bullet_md(_WORM_ITEMS), page=7)],
+        ),
+    ])
+    xhtml = book_to_epub_chapters(book)[0]["xhtml_body"]
+
+    assert "<ul>" in xhtml
+    assert xhtml.count("<li>") == len(_WORM_ITEMS)
+    assert "<li>Hands-on-keyboard attacker activity</li>" in xhtml
+    assert "<em>" not in xhtml

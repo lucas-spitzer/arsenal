@@ -16,18 +16,9 @@ function isShortAnswerQuiz(quiz: Quiz): boolean {
   return (quiz.subtype ?? quiz.question_type) === 'short_answer'
 }
 
-function optionIsCorrect(quiz: Quiz, option: string, index: number): boolean {
-  const answer = (quiz.correct_answer ?? '').trim()
-  if (!answer) return false
-  if (answer === option) return true
-  if (/^[A-Za-z]$/.test(answer) && answer.toUpperCase().charCodeAt(0) - 65 === index) return true
-  if (/^\d+$/.test(answer) && Number(answer) === index) return true
-  return false
-}
-
-function drawQuestion(quiz: Quiz, seed: number): { question: string; options: string[]; correct: string[] | null } {
+function drawQuestion(quiz: Quiz, seed: number): { question: string; options: string[] } {
   if (isShortAnswerQuiz(quiz) || !hasPool(quiz.answer_pool)) {
-    return { question: quiz.question, options: quiz.options, correct: null }
+    return { question: quiz.question, options: quiz.options }
   }
   const result = drawOptions(
     quiz.answer_pool,
@@ -37,7 +28,6 @@ function drawQuestion(quiz: Quiz, seed: number): { question: string; options: st
   return {
     question: result.question ?? quiz.question,
     options: result.options,
-    correct: result.correct,
   }
 }
 
@@ -58,7 +48,7 @@ export function WeakQuestionPractice({
     'quiz',
     quiz ? [quiz] : [],
   )
-  const liveQuiz = signed[0] ?? quiz
+  const liveQuiz = signed.rows[0] ?? quiz
   const { setLifetimeAp } = useAtlas()
   const [seed] = useState(() => Math.floor(Math.random() * 0x7fffffff))
   const [picked, setPicked] = useState<number[]>([])
@@ -147,17 +137,7 @@ export function WeakQuestionPractice({
       .finally(() => setSubmitting(false))
   }
 
-  const fromServer = result ? answerLabels(result.correct_options, result.right_answer) : []
-  const correctOptions =
-    fromServer.length > 0
-      ? fromServer
-      : result && quiz && drawn
-        ? drawn.options.filter((option, optionIndex) =>
-            drawn.correct && drawn.correct.length > 0
-              ? drawn.correct.includes(option)
-              : optionIsCorrect(quiz, option, optionIndex),
-          )
-        : []
+  const correctOptions = result ? answerLabels(result.correct_options, result.right_answer) : []
 
   const explanation = result?.explanation || quiz?.explanation || ''
 
@@ -169,6 +149,7 @@ export function WeakQuestionPractice({
         </button>
         <p className="anl__note">{subjectName}</p>
       </div>
+      {signed.signError ? <p className="quiz__score-note">{signed.signError}</p> : null}
 
       {!quiz || !drawn ? (
         <div className="anl__question">

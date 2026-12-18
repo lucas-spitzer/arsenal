@@ -386,6 +386,7 @@ const PIPELINE_STEP_LABELS: Record<string, string> = {
   'normalize-document': 'Normalize',
   'trim-document-boundaries': 'Trim Document',
   'structure-document': 'Structure',
+  'restyle-figures': 'Restyle Figures',
   'validate-structure': 'Validate',
   chunk: 'Chunk Document',
   'source-research': 'Source Research',

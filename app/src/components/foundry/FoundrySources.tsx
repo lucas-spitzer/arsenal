@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useMemo, useState } from 'react'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import { formatDate, statusLabel } from '../../lib/foundryFormat'
 import { mapSourceDisplay, type SourceDisplay } from '../../lib/foundryMappers'
@@ -9,7 +9,7 @@ import { ErrorBanner } from './ErrorBanner'
 import { Loader } from '../shared/Loader'
 import { CreateSourceDialog } from './CreateSourceDialog'
 import { FoundryDialog } from './FoundryDialog'
-import { UploadArtifactsDialog } from './UploadArtifactsDialog'
+import { UploadSourceDialog } from './UploadSourceDialog'
 import type { FoundryView } from './types'
 
 export function FoundrySources() {
@@ -18,23 +18,19 @@ export function FoundrySources() {
     structuredSources,
     isLoading,
     error,
-    uploadSource,
     deleteSource,
     uploadLibraryArtifact,
     createReferenceSource,
   } = useWorkspaceData()
   const [query, setQuery] = useState('')
   const [view, setView] = useState<FoundryView>('grid')
-  const [isUploading, setIsUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const [artifactsOpen, setArtifactsOpen] = useState(false)
-  const [artifactsKey, setArtifactsKey] = useState(0)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploadKey, setUploadKey] = useState(0)
   const [createOpen, setCreateOpen] = useState(false)
   const [createKey, setCreateKey] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<SourceDisplay | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadSources = useMemo(
     () =>
       [...sources, ...structuredSources].sort((left, right) =>
@@ -65,23 +61,6 @@ export function FoundrySources() {
     )
   }, [displaySources, query])
 
-  const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
-    setIsUploading(true)
-    setUploadError(null)
-
-    try {
-      await uploadSource(file)
-    } catch (caught) {
-      setUploadError(caught instanceof Error ? caught.message : 'Upload failed.')
-    } finally {
-      setIsUploading(false)
-    }
-  }
-
   const confirmDelete = async () => {
     if (!pendingDelete || isDeleting) return
     setIsDeleting(true)
@@ -104,32 +83,17 @@ export function FoundrySources() {
           <h2>Source Intelligence</h2>
         </div>
         <FoundryViewToggle view={view} onChange={setView} />
-        <input
-          ref={fileInputRef}
-          type="file"
-          hidden
-          onChange={(event) => void handleUpload(event)}
-        />
         <button
           className="as-console__cta as-console__cta--ghost"
-          disabled={isUploading}
           onClick={() => {
-            setArtifactsKey((key) => key + 1)
-            setArtifactsOpen(true)
+            setUploadKey((key) => key + 1)
+            setUploadOpen(true)
           }}
         >
-          ⇪ Upload artifacts
-        </button>
-        <button
-          className="as-console__cta as-console__cta--ghost"
-          disabled={isUploading}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {isUploading ? 'Uploading…' : '⇪ Upload document'}
+          ⇪ Upload source
         </button>
         <button
           className="as-console__cta"
-          disabled={isUploading}
           onClick={() => {
             setCreateKey((key) => key + 1)
             setCreateOpen(true)
@@ -140,7 +104,6 @@ export function FoundrySources() {
       </header>
       <div className="as-console__scroll">
         {error ? <ErrorBanner message={error} /> : null}
-        {uploadError ? <ErrorBanner message={uploadError} /> : null}
         {deleteError && !pendingDelete ? <ErrorBanner message={deleteError} /> : null}
         <div className="as-console__searchbar">
           <span style={{ color: '#6f828b' }}>⌕</span>
@@ -157,7 +120,7 @@ export function FoundrySources() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="as-console__empty">
-            No sources yet. Create a source, or upload a file to ingest it.
+            No sources yet. Create a source, or upload one.
           </div>
         ) : view === 'list' ? (
           <section className="as-console__panel">
@@ -284,14 +247,18 @@ export function FoundrySources() {
           setCreateOpen(false)
         }}
       />
-      <UploadArtifactsDialog
-        key={artifactsKey}
-        open={artifactsOpen}
+      <UploadSourceDialog
+        key={uploadKey}
+        open={uploadOpen}
         sources={uploadSources}
-        onClose={() => setArtifactsOpen(false)}
-        onUpload={async (request) => {
+        onClose={() => setUploadOpen(false)}
+        onCreateDocument={async (request) => {
+          await createReferenceSource(request)
+          setUploadOpen(false)
+        }}
+        onUploadArtifact={async (request) => {
           await uploadLibraryArtifact(request)
-          setArtifactsOpen(false)
+          setUploadOpen(false)
         }}
       />
       <FoundryDialog

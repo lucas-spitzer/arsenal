@@ -1210,8 +1210,6 @@ class KnowledgeProjectService:
         # Term questions always draft: three per wiki entry for the Flashcards tab.
         questions = True
         scenarios = bool(project.get("draft_scenarios"))
-        if not flashcards and not questions and not scenarios:
-            raise KnowledgeProjectError("Turn on at least one flashcard, or draft questions or scenarios.")
         return await self._enqueue(
             project,
             run_column="draft_run_id",

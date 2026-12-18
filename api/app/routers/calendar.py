@@ -3,6 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.access import forbid_outside_platoon
 from app.dependencies.auth import require_admin, require_approved_user
 from app.dependencies.services import (
     get_calendar_event_repository,
@@ -61,6 +62,7 @@ async def list_calendar_events(
     end: Annotated[date | None, Query()] = None,
     kind: Annotated[CalendarEventKind | None, Query()] = None,
 ) -> list[CalendarEventResponse]:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     if start and end and end < start:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -82,6 +84,7 @@ async def create_calendar_event(
     user: Annotated[CurrentUser, Depends(require_admin)],
     events: Annotated[CalendarEventRepository, Depends(get_calendar_event_repository)],
 ) -> CalendarEventResponse:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     row = await events.create(
         {
             **payload.model_dump(mode="json"),
@@ -103,6 +106,7 @@ async def update_calendar_event(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     events: Annotated[CalendarEventRepository, Depends(get_calendar_event_repository)],
 ) -> CalendarEventResponse:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     existing = await events.get(event_id, workspace.id)
     if not existing:
         raise _not_found()
@@ -138,6 +142,7 @@ async def delete_calendar_event(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     events: Annotated[CalendarEventRepository, Depends(get_calendar_event_repository)],
 ) -> None:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     existing = await events.get(event_id, workspace.id)
     if not existing:
         raise _not_found()
@@ -166,6 +171,7 @@ async def complete_calendar_task(
         Depends(get_calendar_task_completion_repository),
     ],
 ) -> CalendarEventResponse:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     existing = await events.get(event_id, workspace.id)
     if not existing:
         raise _not_found()
@@ -188,6 +194,7 @@ async def clear_calendar_task(
         Depends(get_calendar_task_completion_repository),
     ],
 ) -> None:
+    forbid_outside_platoon(workspace.name, feature="Calendar")
     existing = await events.get(event_id, workspace.id)
     if not existing:
         raise _not_found()

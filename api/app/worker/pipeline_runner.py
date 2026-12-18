@@ -48,6 +48,7 @@ from app.worker.structuring_executors import (
     CreateEbookStageExecutor,
     NormalizeStageExecutor,
     PdfStructureValidationStageExecutor,
+    RestyleFiguresStageExecutor,
     StructureStageExecutor,
     TrimBoundariesStageExecutor,
 )
@@ -143,6 +144,7 @@ class PipelineRunner:
         normalize: NormalizeStageExecutor | None = None,
         trim: TrimBoundariesStageExecutor | None = None,
         structure: StructureStageExecutor | None = None,
+        restyle_figures: RestyleFiguresStageExecutor | None = None,
         validate: PdfStructureValidationStageExecutor | None = None,
         create_ebook: CreateEbookStageExecutor | None = None,
         generate_narration: NarrationStageExecutor | None = None,
@@ -161,6 +163,7 @@ class PipelineRunner:
         self.normalize = normalize or NormalizeStageExecutor(self.db, self.storage)
         self.trim = trim or TrimBoundariesStageExecutor(self.db, self.storage)
         self.structure = structure or StructureStageExecutor(self.db, self.storage)
+        self.restyle_figures = restyle_figures or RestyleFiguresStageExecutor(self.db, self.storage)
         self.validate = validate or PdfStructureValidationStageExecutor(self.db, self.storage)
         self.create_ebook = create_ebook or CreateEbookStageExecutor(self.db, self.storage)
         self.generate_narration = generate_narration or NarrationStageExecutor(
@@ -400,6 +403,28 @@ class PipelineRunner:
 
         return self._run_structuring_step(
             context, pipeline, step_name="structure-document", run_source=run_source
+        )
+
+    def run_restyle_figures_step(
+        self, context: PipelineContext, pipeline: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        if not any(step.get("step") == "restyle-figures" for step in pipeline):
+            return pipeline
+
+        def run_source(source: dict[str, Any]) -> str:
+            source_id = source["id"]
+            book = context.books.get(source_id)
+            if book is None:
+                raise RuntimeError(f"Structured book missing for source {source_id}.")
+            return self.restyle_figures.run_for_source(
+                production_run_id=context.production_run_id,
+                workspace_id=context.workspace_id,
+                source=source,
+                book=book,
+            )
+
+        return self._run_structuring_step(
+            context, pipeline, step_name="restyle-figures", run_source=run_source
         )
 
     def run_validate_step(self, context: PipelineContext, pipeline: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -898,6 +923,9 @@ class PipelineRunner:
             self.db.update_production_run(production_run_id, {"pipeline": pipeline})
 
             pipeline = self.run_structure_step(context, pipeline)
+            self.db.update_production_run(production_run_id, {"pipeline": pipeline})
+
+            pipeline = self.run_restyle_figures_step(context, pipeline)
             self.db.update_production_run(production_run_id, {"pipeline": pipeline})
 
             pipeline = self.run_validate_step(context, pipeline)

@@ -195,6 +195,24 @@ describe('buildNarration', () => {
     ])
     expect(wordBlocks[0].words[0].sentence).not.toBe(wordBlocks[1].words[0].sentence)
   })
+
+  it('keeps each bullet on its own line in the word stream', () => {
+    const { wordBlocks } = buildNarration([
+      para(0, 'list', 'Encryption of files\nHands-on-keyboard attacker activity'),
+    ])
+    const words = wordBlocks[0].words
+    expect(words.filter((word) => word.line === 0).map((word) => word.text)).toEqual([
+      'Encryption',
+      'of',
+      'files',
+    ])
+    expect(words.filter((word) => word.line === 1).map((word) => word.text)).toEqual([
+      'Hands-on-keyboard',
+      'attacker',
+      'activity',
+    ])
+    expect(words.some((word) => word.text.includes('*'))).toBe(false)
+  })
 })
 
 describe('displayChapterTitle', () => {

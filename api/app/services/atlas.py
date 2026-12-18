@@ -10,10 +10,11 @@ from typing import Any
 
 import httpx
 
-from app.access import counts_on_leaderboard, is_admin
+from app.access import counts_on_leaderboard, is_admin, is_platoon_workspace
 from app.config import Settings
 from app.knowledge.answer_pool import ShownAnswerError, grade_shown_answer, grade_shown_selection
 from app.llm_defaults import DEFAULT_OPENAI_MODEL
+from app.models.auth import CurrentUser
 from app.models.atlas import (
     AnswerSubmitRequest,
     AnswerSubmitResponse,
@@ -37,19 +38,11 @@ from app.models.atlas import (
     QuestionProgressCount,
     SubjectBreakdown,
 )
-from app.services.openai_client import OpenAIClient
-from app.services.short_answer_grading import grade_short_answer
-from app.models.auth import CurrentUser
+from app.paging import collect_pages
 from app.repositories.assessments import AssessmentRepository
 from app.repositories.atlas import AtlasRepository
 from app.repositories.lessons import LessonRepository
 from app.repositories.sources import SourceRepository
-from app.services.leaderboard_cache import (
-    invalidate_leaderboard_cache,
-    leaderboard_generation,
-    read_leaderboard_cache,
-    write_leaderboard_cache,
-)
 from app.services.atlas_dashboard import (
     PLATOON_DASHBOARD,
     daily_activity,
@@ -62,6 +55,7 @@ from app.services.atlas_exams import (
     ExamAssemblyError,
     assemble_full_practice,
     assemble_subject_exam,
+    is_tactics_source,
     source_label,
 )
 from app.services.atlas_scoring import (
@@ -73,6 +67,15 @@ from app.services.atlas_scoring import (
     sort_leaderboard_rows,
     sum_points,
 )
+from app.services.leaderboard_cache import (
+    invalidate_leaderboard_cache,
+    leaderboard_generation,
+    read_leaderboard_cache,
+    write_leaderboard_cache,
+)
+from app.services.openai_client import OpenAIClient
+from app.services.short_answer_grading import grade_short_answer
+from app.services.http_client import shared_client
 from app.services.supabase_rest import SupabaseRestClient
 
 
@@ -185,16 +188,9 @@ class AtlasService:
         }
 
     async def list_all_quizzes(self, workspace_id: str) -> list[dict[str, Any]]:
-        rows: list[dict[str, Any]] = []
-        offset = 0
-        page = 200
-        while True:
-            batch = await self.assessments.list_quizzes(workspace_id, limit=page, offset=offset)
-            rows.extend(batch)
-            if len(batch) < page:
-                break
-            offset += page
-        return rows
+        return await collect_pages(
+            lambda *, limit, offset: self.assessments.list_quizzes(workspace_id, limit=limit, offset=offset)
+        )
 
     async def start_exam(
         self,
@@ -213,6 +209,15 @@ class AtlasService:
         lesson_rows = await self.lessons.list_with_children(workspace_id, phase=phase)
         progress_rows = await self.atlas.list_progress_for_user(workspace_id, user.id)
         progress_by_quiz = {str(row["quiz_id"]): row for row in progress_rows}
+        if phase == "II" and (
+            payload.exam_type != "subject"
+            or payload.subject_kind != "source"
+            or not payload.subject_id
+            or not is_tactics_source(
+                next((row for row in sources if str(row["id"]) == payload.subject_id), {})
+            )
+        ):
+            raise AtlasError("Phase II practice is the MCDP 1-3 Tactics exam.")
         try:
             if payload.exam_type == "full_practice":
                 questions, snapshot = assemble_full_practice(
@@ -490,14 +495,41 @@ class AtlasService:
             for row in rows
         ]
 
-    async def me(self, *, user: CurrentUser, workspace_id: str) -> AtlasMeResponse:
+    async def me(
+        self,
+        *,
+        user: CurrentUser,
+        workspace_id: str,
+        workspace_name: str | None = None,
+    ) -> AtlasMeResponse:
         competition = await self.ensure_access(user, workspace_id)
         stats = await self._stats_for_user(workspace_id, user.id)
+        # Standings, and the awards that come from them, stay on The Basic School.
+        if not is_platoon_workspace(workspace_name):
+            return stats
         entries = await self._competition_standings(workspace_id, competition)
         rank = next((entry.rank for entry in entries if entry.user_id == user.id), None)
         return stats.model_copy(update={"phase_i_rank": rank})
 
-    async def leaderboard(self, *, user: CurrentUser, workspace_id: str) -> LeaderboardResponse:
+    async def leaderboard(
+        self,
+        *,
+        user: CurrentUser,
+        workspace_id: str,
+        phase: str | None = None,
+    ) -> LeaderboardResponse:
+        board_phase = phase if phase in ("I", "II") else "I"
+        # Phase II standings are open to The Basic School. Phase I stays behind student_access.
+        if board_phase == "II":
+            entries = await self._build_leaderboard(workspace_id, phase="II")
+            return LeaderboardResponse(
+                platoon_total_ap=sum(entry.lifetime_ap for entry in entries),
+                platoon_goal=None,
+                ends_at=datetime(2099, 1, 1, tzinfo=UTC),
+                finalized=False,
+                student_access=True,
+                entries=entries,
+            )
         competition = await self.ensure_access(user, workspace_id)
         entries = await self._competition_standings(workspace_id, competition)
         return LeaderboardResponse(
@@ -526,8 +558,8 @@ class AtlasService:
             raise AtlasError("Only Academics can manage the competition.", status_code=403)
         await self.ensure_competition(workspace_id)
         changes: dict[str, Any] = {"updated_at": datetime.now(UTC).isoformat()}
-        data = payload.model_dump(exclude_unset=True)
-        for key, value in data.items():
+        requested = payload.model_dump(exclude_unset=True)
+        for key, value in requested.items():
             if key in {"starts_at", "ends_at"} and value is not None:
                 changes[key] = value.isoformat()
             else:
@@ -972,8 +1004,9 @@ class AtlasService:
             return [LeaderboardEntry.model_validate(row) for row in competition["final_standings"]]
         return await self._build_leaderboard(workspace_id)
 
-    async def _build_leaderboard(self, workspace_id: str) -> list[LeaderboardEntry]:
-        cached = read_leaderboard_cache(workspace_id)
+    async def _build_leaderboard(self, workspace_id: str, phase: str = "I") -> list[LeaderboardEntry]:
+        board_phase = phase if phase in ("I", "II") else "I"
+        cached = read_leaderboard_cache(workspace_id, board_phase)
         if cached is not None:
             return [entry if isinstance(entry, LeaderboardEntry) else LeaderboardEntry.model_validate(entry) for entry in cached]
         generation = leaderboard_generation(workspace_id)
@@ -992,7 +1025,7 @@ class AtlasService:
             self.list_all_quizzes(workspace_id),
             self.atlas.list_progress_for_workspace(workspace_id),
             self.atlas.list_answers_for_workspace(workspace_id),
-            self.atlas.get_competition(workspace_id),
+            self.atlas.get_competition(workspace_id, board_phase),
         )
         roster = [
             person
@@ -1004,18 +1037,25 @@ class AtlasService:
             for row in auth_users
             if row.get("email") and row.get("id")
         }
-        events = [row for row in event_rows if row.get("phase", "I") == "I"]
-        phase_two_quizzes = {
-            str(row["id"]) for row in quiz_rows if row.get("phase") == "II"
-        }
+        def stored_phase(row: dict[str, Any]) -> str:
+            value = row.get("phase")
+            return value if value in ("I", "II") else "I"
+
+        events = [row for row in event_rows if stored_phase(row) == board_phase]
+        phase_quiz_ids = {str(row["id"]) for row in quiz_rows if stored_phase(row) == board_phase}
+        other_quiz_ids = {str(row["id"]) for row in quiz_rows if stored_phase(row) != board_phase}
 
         def counts_here(row: dict[str, Any]) -> bool:
             quiz_id = row.get("quiz_id")
-            return not quiz_id or str(quiz_id) not in phase_two_quizzes
+            # Rows without a question, and questions not tagged to a phase, stay on Phase I.
+            if not quiz_id or str(quiz_id) not in phase_quiz_ids and str(quiz_id) not in other_quiz_ids:
+                return board_phase == "I"
+            return str(quiz_id) in phase_quiz_ids
 
         progress = [row for row in progress_rows if counts_here(row)]
         answers = [row for row in answer_rows if counts_here(row)]
-        end = competition_end(competition) if competition else None
+        # Phase II has no close date yet. Phase I still stops at the challenge end.
+        end = None if board_phase == "II" else competition_end(competition) if competition else None
         now = self._clock()
         # After the end, 24h movement is the last day of the challenge, not the last day of reading it.
         anchor = end if end is not None and now >= end else now
@@ -1059,7 +1099,7 @@ class AtlasService:
             )
             for index, row in enumerate(ordered, start=1)
         ]
-        write_leaderboard_cache(workspace_id, generation, entries)
+        write_leaderboard_cache(workspace_id, generation, entries, board_phase)
         return entries
 
     async def _list_auth_users(self) -> list[dict[str, Any]]:
@@ -1068,15 +1108,14 @@ class AtlasService:
         per_page = 200
         while True:
             try:
-                async with httpx.AsyncClient(timeout=20) as client:
-                    response = await client.get(
-                        f"{self.settings.supabase_url}/auth/v1/admin/users",
-                        headers={
-                            "apikey": self.settings.supabase_service_role_key,
-                            "Authorization": f"Bearer {self.settings.supabase_service_role_key}",
-                        },
-                        params={"page": page, "per_page": per_page},
-                    )
+                response = await shared_client().get(
+                    f"{self.settings.supabase_url}/auth/v1/admin/users",
+                    headers={
+                        "apikey": self.settings.supabase_service_role_key,
+                        "Authorization": f"Bearer {self.settings.supabase_service_role_key}",
+                    },
+                    params={"page": page, "per_page": per_page},
+                )
             except httpx.HTTPError as exc:
                 raise AtlasError("Could not load roster identities.", status_code=502) from exc
             if response.status_code >= 400:
