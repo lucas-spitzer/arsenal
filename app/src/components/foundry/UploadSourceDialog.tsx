@@ -17,13 +17,13 @@ export function UploadSourceDialog({
   open,
   sources,
   onClose,
-  onCreateDocument,
+  onUploadDocument,
   onUploadArtifact,
 }: {
   open: boolean
   sources: Source[]
   onClose: () => void
-  onCreateDocument: (request: ReferenceSourceRequest) => Promise<void>
+  onUploadDocument: (file: File, request: ReferenceSourceRequest) => Promise<void>
   onUploadArtifact: (request: LibraryArtifactUploadRequest) => Promise<void>
 }) {
   const [sourceType, setSourceType] = useState<SourceType>('document')
@@ -60,7 +60,7 @@ export function UploadSourceDialog({
             key="document"
             idPrefix="upload-document"
             onClose={onClose}
-            onCreate={onCreateDocument}
+            onUpload={onUploadDocument}
             onBusyChange={setBusy}
           />
         ) : null}

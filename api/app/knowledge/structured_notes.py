@@ -2,7 +2,7 @@
 
 Accepted shapes:
 
-- ``{"terms": [...], "key_lists": [...], "elos": [...], "compares": [...]}`` (notes export). ``lists`` is the same field as ``key_lists``.
+- ``{"terms": [...], "lists": [...], "elos": [...], "compares": [...]}`` (notes export). ``key_lists`` is still read as ``lists``. A file cannot contain both keys.
 - ``{"abbreviations": [...], "questions": [...]}`` (question pack), alone or beside the notes export
 - ``{"entries": [ ... ], "unparsed_fragments": [ ... ]}`` (model output or a wiki export)
 - a bare array of entries
@@ -15,6 +15,8 @@ needs ``abbreviation``, ``title``, and ``definition``. A compare needs ``a``,
 answer, and one distractor. A short answer needs a stem and at least one
 criterion. An optional ``image`` is a file name, or an object with
 ``filename`` and ``alt``. The file name is a base name, not a path.
+An optional ``source`` on a term, list, abbreviation, compare, ELO, or
+question is the Foundry display name of an Arsenal source.
 ``prerequisites`` (wiki export) is accepted as ``prerequisite_labels``.
 """
 
@@ -28,7 +30,7 @@ from app.intellex.wiki_candidates import normalize_items
 from app.knowledge.answer_pool import BLOOM_LEVELS, TRUE_FALSE, AnswerPool, AnswerPoolError, Distractor, validate_pool
 from app.knowledge.cards import QUESTION_FORMATS, SHORT_ANSWER
 
-_DOCUMENT_KEYS = ("terms", "key_lists", "lists", "elos", "abbreviations", "compares", "questions")
+_DOCUMENT_KEYS = ("terms", "lists", "key_lists", "elos", "abbreviations", "compares", "questions")
 _DIFFICULTIES = ("easy", "medium", "hard")
 
 
@@ -91,7 +93,7 @@ def _notes_from_payload(payload: Any) -> StructuredNotes:
         fragments = []
     else:
         raise StructuredNotesError(
-            "JSON needs an entries array, or terms, key_lists, elos, and compares. "
+            "JSON needs an entries array, or terms, lists, elos, and compares. "
             "A question pack needs abbreviations or questions. "
             "Each term needs a label and a definition. Each ELO needs an elo and a response. "
             "Each compare needs two poles and at least one diff.",
@@ -110,7 +112,7 @@ def _notes_from_payload(payload: Any) -> StructuredNotes:
 
 def _notes_from_chapter(payload: dict[str, Any]) -> StructuredNotes:
     raw_terms = _array(payload, "terms")
-    raw_lists = _array(payload, "key_lists") + _array(payload, "lists")
+    raw_lists = _chapter_lists(payload)
     raw_elos = _array(payload, "elos")
     raw_abbreviations = _array(payload, "abbreviations")
     raw_compares = _array(payload, "compares")
@@ -134,6 +136,7 @@ def _notes_from_chapter(payload: dict[str, Any]) -> StructuredNotes:
                 category=_optional_text(raw.get("category")),
                 importance=str(raw.get("importance") or "supporting"),
                 elo_reference=_optional_text(raw.get("elo_reference")),
+                source=_item_source(raw, label=f"Term '{label}'"),
             ),
         )
 
@@ -157,6 +160,7 @@ def _notes_from_chapter(payload: dict[str, Any]) -> StructuredNotes:
                 items=items,
                 importance=str(raw.get("importance") or "supporting"),
                 elo_reference=_optional_text(raw.get("elo_reference")),
+                source=_item_source(raw, label=f"List '{label}'"),
             ),
         )
 
@@ -174,6 +178,7 @@ def _notes_from_chapter(payload: dict[str, Any]) -> StructuredNotes:
                 definition=definition,
                 entry_kind="elo",
                 elo_index=elo_index,
+                source=_item_source(raw, label=f"ELO '{label}'"),
             ),
         )
         elo_index += 1
@@ -213,6 +218,7 @@ def _normalize_entry(raw: Any) -> dict[str, Any] | None:
             aliases=[str(alias) for alias in aliases if str(alias).strip()] or pole_aliases,
             importance=str(raw.get("importance") or "supporting"),
             note_excerpt=str(raw.get("note_excerpt") or ""),
+            source=_item_source(raw, label=f"Compare '{label}'"),
         )
     label = _label(raw)
     if not label:
@@ -245,6 +251,7 @@ def _normalize_entry(raw: Any) -> dict[str, Any] | None:
         note_excerpt=str(raw.get("note_excerpt") or ""),
         elo_reference=_optional_text(raw.get("elo_reference")),
         elo_index=elo_index,
+        source=_item_source(raw, label=f"Entry '{label}'"),
     )
 
 
@@ -263,6 +270,7 @@ def _entry(
     note_excerpt: str = "",
     elo_reference: str | None = None,
     elo_index: int | None = None,
+    source: str | None = None,
 ) -> dict[str, Any]:
     row: dict[str, Any] = {
         "label": label,
@@ -281,6 +289,8 @@ def _entry(
         row["elo_reference"] = elo_reference
     if elo_index is not None:
         row["elo_index"] = elo_index
+    if source:
+        row["source"] = source
     return row
 
 
@@ -304,6 +314,17 @@ def _array(payload: dict[str, Any], key: str) -> list[Any]:
     if not isinstance(raw, list):
         raise StructuredNotesError(f"{key} must be an array.")
     return raw
+
+
+def _chapter_lists(payload: dict[str, Any]) -> list[Any]:
+    """Read ``lists``. ``key_lists`` remains an alias, never a second array."""
+    has_lists = "lists" in payload
+    has_key_lists = "key_lists" in payload
+    if has_lists and has_key_lists:
+        raise StructuredNotesError("JSON cannot contain both lists and key_lists.")
+    if has_lists:
+        return _array(payload, "lists")
+    return _array(payload, "key_lists")
 
 
 def _abbreviations(raw_items: list[Any]) -> list[dict[str, Any]]:
@@ -335,6 +356,7 @@ def _abbreviations(raw_items: list[Any]) -> list[dict[str, Any]]:
                 significance=title,
                 category=_optional_text(raw.get("category")),
                 aliases=[title],
+                source=_item_source(raw, label=f"Abbreviation '{label}'"),
             ),
         )
     return entries
@@ -371,6 +393,7 @@ def _questions(raw_items: list[Any], _entries: list[dict[str, Any]]) -> list[dic
                     "difficulty": difficulty,
                     "bloom_level": bloom,
                     "image": _question_image(raw, index),
+                    "source": _item_source(raw, label=f"Question {index}"),
                 },
             )
             continue
@@ -400,6 +423,7 @@ def _questions(raw_items: list[Any], _entries: list[dict[str, Any]]) -> list[dic
                 "difficulty": difficulty,
                 "bloom_level": bloom,
                 "image": _question_image(raw, index),
+                "source": _item_source(raw, label=f"Question {index}"),
             },
         )
     return questions
@@ -496,6 +520,17 @@ def _optional_text(value: Any) -> str | None:
     return text or None
 
 
+def _item_source(raw: dict[str, Any], *, label: str) -> str | None:
+    """Optional Foundry display name of the Arsenal source this item cites."""
+    if "source" not in raw or raw.get("source") is None:
+        return None
+    value = raw.get("source")
+    if not isinstance(value, str):
+        raise StructuredNotesError(f"{label} source must be a source name.")
+    text = " ".join(value.split())
+    return text or None
+
+
 def _items(raw: dict[str, Any]) -> list[dict[str, str]]:
     return normalize_items(raw.get("items"))
 
@@ -535,6 +570,7 @@ def _compares(raw_items: list[Any]) -> list[dict[str, Any]]:
                 aliases=[left, right],
                 importance=str(raw.get("importance") or "supporting"),
                 elo_reference=_optional_text(raw.get("elo_reference")),
+                source=_item_source(raw, label=f"Compare {index}"),
             ),
         )
     return entries

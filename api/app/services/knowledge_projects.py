@@ -25,6 +25,7 @@ from app.knowledge.cards import (
     layout_needs_image,
 )
 from app.knowledge.plans import enabled_flashcard_wiki_ids, flashcard_plan_rows, item_plan_rows
+from app.knowledge.source_links import SourceLinkError, bind_note_sources, linked_source_id
 from app.knowledge.structured_notes import StructuredNotes, StructuredNotesError, require_structured_notes
 from app.knowledge.uploads import KnowledgeUploadError, require_question_images
 from app.knowledge.visuals import (
@@ -84,6 +85,16 @@ class KnowledgeProjectService:
         self.wiki_entries = wiki_entries
         self.settings = settings
 
+    def _bind_sources(
+        self,
+        notes: StructuredNotes,
+        source_catalog: list[dict[str, Any]] | None,
+    ) -> None:
+        try:
+            bind_note_sources(notes, source_catalog)
+        except SourceLinkError as exc:
+            raise KnowledgeProjectError(str(exc)) from exc
+
     async def create(
         self,
         *,
@@ -101,6 +112,7 @@ class KnowledgeProjectService:
         images: dict[str, bytes] | None = None,
         many_classes: bool = False,
         class_catalog: list[dict[str, Any]] | None = None,
+        source_catalog: list[dict[str, Any]] | None = None,
         phase: str | None = None,
     ) -> dict[str, Any]:
         if many_classes:
@@ -121,6 +133,7 @@ class KnowledgeProjectService:
                 images=images or {},
                 storage=storage,
                 class_catalog=class_catalog or [],
+                source_catalog=source_catalog,
                 phase=phase,
             )
         if lesson is not None and source is not None:
@@ -138,6 +151,7 @@ class KnowledgeProjectService:
                 content=content,
                 images=images or {},
                 storage=storage,
+                source_catalog=source_catalog,
                 phase=phase,
             )
         if source is None:
@@ -153,6 +167,7 @@ class KnowledgeProjectService:
         )
         named_images = images or {}
         parsed = require_structured_notes(text, filename=stored_name)
+        self._bind_sources(parsed, source_catalog)
         try:
             require_question_images(
                 parsed.questions,
@@ -192,6 +207,7 @@ class KnowledgeProjectService:
                 content=payload,
                 images=named_images,
                 storage=storage,
+                source_catalog=source_catalog,
             )
         except KnowledgeProjectError:
             raise
@@ -214,6 +230,7 @@ class KnowledgeProjectService:
         images: dict[str, bytes],
         storage: SupabaseStorageClient,
         class_catalog: list[dict[str, Any]] | None = None,
+        source_catalog: list[dict[str, Any]] | None = None,
         phase: str | None = None,
     ) -> dict[str, Any]:
         """Save a question pack or a study guide on a class.
@@ -238,6 +255,7 @@ class KnowledgeProjectService:
             parsed = require_structured_notes(text, filename=stored_name)
         except StructuredNotesError as exc:
             raise KnowledgeProjectError(str(exc)) from exc
+        self._bind_sources(parsed, source_catalog)
         if parsed.entries and class_catalog is not None:
             raise KnowledgeProjectError(
                 "This file has wiki entries. Put terms, lists, ELOs, and abbreviations on a book. "
@@ -425,6 +443,7 @@ class KnowledgeProjectService:
         content: bytes,
         images: dict[str, bytes],
         storage: SupabaseStorageClient,
+        source_catalog: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         source_slug = str(source.get("slug") or "").strip()
         project_id = str(project["id"])
@@ -441,6 +460,7 @@ class KnowledgeProjectService:
                 upsert=True,
             )
             notes = require_structured_notes(text, filename=filename)
+            self._bind_sources(notes, source_catalog)
             status = await self._import_notes_body(
                 project,
                 notes,
@@ -1620,7 +1640,7 @@ def _imported_question_rows(
         row = {
             "workspace_id": project["workspace_id"],
             "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
-            "source_id": project.get("source_id"),
+            "source_id": str(item.get("source_id") or "").strip() or project.get("source_id"),
             "lesson_id": lesson_id,
             "difficulty": item.get("difficulty") or "medium",
             "bloom_level": item.get("bloom_level"),
@@ -1728,7 +1748,7 @@ def _flashcard_row(project: dict[str, Any], plan: dict[str, Any], entry: dict[st
     return {
         "workspace_id": project["workspace_id"],
         "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
-        "source_id": project["source_id"],
+        "source_id": linked_source_id(entry, project.get("source_id")),
         "knowledge_project_id": str(project["id"]),
         "front": front,
         "back": back,
@@ -1886,7 +1906,6 @@ def _candidates(
     section_title: str,
     lesson_id: str | None = None,
 ) -> list[WikiCandidate]:
-    evidence = [{"source_id": source_id}] if source_id else []
     candidates: list[WikiCandidate] = []
     for entry in notes.entries:
         importance = str(entry.get("importance") or "supporting").strip().lower()
@@ -1907,6 +1926,10 @@ def _candidates(
         elo_reference = str(entry.get("elo_reference") or "").strip()
         if elo_reference:
             origin["elo_reference"] = elo_reference
+        linked = str(entry.get("source_id") or "").strip() or source_id
+        origin_source = str(entry.get("source_id") or "").strip()
+        if origin_source:
+            origin["source_id"] = origin_source
         candidates.append(
             WikiCandidate(
                 label=str(entry["label"]),
@@ -1919,7 +1942,7 @@ def _candidates(
                 prerequisite_labels=entry.get("prerequisite_labels") or [],
                 pronunciation=entry.get("pronunciation"),
                 importance=importance,
-                evidence=evidence,
+                evidence=[{"source_id": linked}] if linked else [],
                 origin=origin,
             ),
         )

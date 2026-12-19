@@ -1,6 +1,10 @@
 import pytest
 
-from app.services.source_reference import ReferenceSourceError, reference_source_row
+from app.services.source_reference import (
+    ReferenceSourceError,
+    reference_source_row,
+    upload_source_metadata,
+)
 from app.worker.pipeline_runner import source_uses_intellex
 
 
@@ -61,3 +65,26 @@ def test_reference_source_filename_does_not_look_like_a_pdf() -> None:
 def test_reference_source_row_requires_a_name() -> None:
     with pytest.raises(ReferenceSourceError, match="Name is required"):
         _row(name="   ")
+
+
+def test_upload_source_metadata_keeps_the_labels_from_the_dialog() -> None:
+    assert upload_source_metadata(
+        name="MCDP 1 Warfighting",
+        background="Doctrine for maneuver warfare.",
+        document_type="Doctrinal publication",
+        issuing_authority="US Marine Corps",
+    ) == {
+        "display_name": "MCDP 1 Warfighting",
+        "background": "Doctrine for maneuver warfare.",
+        "document_type": "Doctrinal publication",
+        "issuing_authority": "US Marine Corps",
+    }
+
+
+def test_upload_source_metadata_omits_blank_fields() -> None:
+    assert upload_source_metadata(
+        name="  ",
+        background=None,
+        document_type="",
+        issuing_authority=None,
+    ) == {}

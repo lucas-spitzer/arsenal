@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.knowledge.source_links import linked_source_id
+
 LAYOUTS = ("label_description", "image_label", "image_label_description")
 CHOICE_QUESTION_FORMATS = ("multiple_choice", "true_false_correction", "multiple_select")
 SHORT_ANSWER = "short_answer"
@@ -80,7 +82,7 @@ def definition_flashcard_row(project: dict[str, Any], entry: dict[str, Any]) -> 
     return {
         "workspace_id": project["workspace_id"],
         "phase": project["phase"] if project.get("phase") in ("I", "II") else "I",
-        "source_id": project["source_id"],
+        "source_id": linked_source_id(entry, project.get("source_id")),
         "knowledge_project_id": str(project["id"]),
         "front": label,
         "back": definition_card_back(entry),

@@ -176,12 +176,12 @@ export function WorkspaceDataProvider({ children }: WorkspaceDataProviderProps) 
   )
 
   const uploadSource = useCallback(
-    async (file: File) => {
+    async (file: File, details?: ReferenceSourceRequest) => {
       if (!workspaceId) {
         throw new Error('No active workspace.')
       }
 
-      const source = await uploadSourceRequest(workspaceId, file, phase)
+      const source = await uploadSourceRequest(workspaceId, file, phase, details)
       await refresh()
       return source
     },

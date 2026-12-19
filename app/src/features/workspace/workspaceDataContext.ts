@@ -29,7 +29,7 @@ export interface WorkspaceDataContextValue {
   isLoading: boolean
   error: string | null
   activeRunCount: number
-  uploadSource: (file: File) => Promise<Source>
+  uploadSource: (file: File, details?: ReferenceSourceRequest) => Promise<Source>
   deleteSource: (sourceId: string) => Promise<void>
   createReferenceSource: (request: ReferenceSourceRequest) => Promise<Source>
   uploadStructuredData: (file: File) => Promise<Source>

@@ -3,14 +3,18 @@ import type { ReferenceSourceRequest } from '../../lib/workspaceApi'
 import { ErrorBanner } from './ErrorBanner'
 import { FoundryDialog } from './FoundryDialog'
 
+const DOCUMENT_FILE_ACCEPT = '.pdf,.md,.markdown,application/pdf,text/markdown'
+
 export function ReferenceSourceForm({
   onClose,
   onCreate,
+  onUpload,
   onBusyChange,
   idPrefix = 'reference-source',
 }: {
   onClose: () => void
-  onCreate: (request: ReferenceSourceRequest) => Promise<void>
+  onCreate?: (request: ReferenceSourceRequest) => Promise<void>
+  onUpload?: (file: File, request: ReferenceSourceRequest) => Promise<void>
   onBusyChange?: (busy: boolean) => void
   idPrefix?: string
 }) {
@@ -18,25 +22,31 @@ export function ReferenceSourceForm({
   const [background, setBackground] = useState('')
   const [documentType, setDocumentType] = useState('')
   const [issuingAuthority, setIssuingAuthority] = useState('')
+  const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
+  const uploadsFile = onUpload !== undefined
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     const trimmedName = name.trim()
     if (!trimmedName || isCreating) return
+    if (uploadsFile && !file) return
+    const request: ReferenceSourceRequest = {
+      name: trimmedName,
+      background: background.trim() || undefined,
+      document_type: documentType.trim() || undefined,
+      issuing_authority: issuingAuthority.trim() || undefined,
+    }
     setIsCreating(true)
     onBusyChange?.(true)
     setError(null)
     try {
-      await onCreate({
-        name: trimmedName,
-        background: background.trim() || undefined,
-        document_type: documentType.trim() || undefined,
-        issuing_authority: issuingAuthority.trim() || undefined,
-      })
+      if (onUpload && file) await onUpload(file, request)
+      else if (onCreate) await onCreate(request)
+      else throw new Error('Could not save that source.')
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not create that source.')
+      setError(caught instanceof Error ? caught.message : uploadsFile ? 'Upload failed.' : 'Could not create that source.')
       setIsCreating(false)
       onBusyChange?.(false)
     }
@@ -87,6 +97,21 @@ export function ReferenceSourceForm({
           disabled={isCreating}
           onChange={(event) => setIssuingAuthority(event.target.value)}
         />
+        {uploadsFile ? (
+          <>
+            <label className="as-console__field-label" htmlFor={`${idPrefix}-file`}>
+              File
+            </label>
+            <input
+              id={`${idPrefix}-file`}
+              className="as-wiki__input"
+              type="file"
+              accept={DOCUMENT_FILE_ACCEPT}
+              disabled={isCreating}
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </>
+        ) : null}
         <div className="as-console__dialog-actions">
           <button
             type="button"
@@ -96,8 +121,12 @@ export function ReferenceSourceForm({
           >
             Cancel
           </button>
-          <button type="submit" className="as-console__cta" disabled={isCreating || !name.trim()}>
-            {isCreating ? 'Creating…' : 'Create source'}
+          <button
+            type="submit"
+            className="as-console__cta"
+            disabled={isCreating || !name.trim() || (uploadsFile && !file)}
+          >
+            {uploadsFile ? (isCreating ? 'Uploading…' : 'Upload') : isCreating ? 'Creating…' : 'Create source'}
           </button>
         </div>
       </form>

@@ -3,7 +3,7 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 
 from app.artifact_paths import next_available_slug, original_path, slug_from_filename
 from app.config import Settings, get_settings
@@ -35,7 +35,11 @@ from app.repositories.ndr_segments import NdrSegmentRepository
 from app.repositories.production_runs import ProductionRunRepository
 from app.repositories.sources import SourceRepository
 from app.services.production_runs import ProductionRunEnqueueError, create_and_enqueue_production_run
-from app.services.source_reference import ReferenceSourceError, reference_source_row
+from app.services.source_reference import (
+    ReferenceSourceError,
+    reference_source_row,
+    upload_source_metadata,
+)
 from app.services.source_upload import (
     SourceUploadValidationError,
     validate_source_upload,
@@ -69,6 +73,10 @@ async def upload_source(
     storage: Annotated[SupabaseStorageClient, Depends(get_supabase_storage_client)],
     phase: Annotated[Phase | None, Depends(read_phase)],
     file: UploadFile = File(...),
+    name: str | None = Form(None),
+    background: str | None = Form(None),
+    document_type: str | None = Form(None),
+    issuing_authority: str | None = Form(None),
 ) -> SourceResponse:
     content = await file.read()
 
@@ -78,7 +86,13 @@ async def upload_source(
             content_type=file.content_type,
             content=content,
         )
-    except SourceUploadValidationError as exc:
+        metadata = upload_source_metadata(
+            name=name,
+            background=background,
+            document_type=document_type,
+            issuing_authority=issuing_authority,
+        )
+    except (SourceUploadValidationError, ReferenceSourceError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
@@ -96,6 +110,7 @@ async def upload_source(
         source_kind="document",
         source_status="stored",
         phase=phase,
+        source_metadata=metadata or None,
     )
     source_id = str(row["id"])
 
@@ -221,6 +236,7 @@ async def _store_source(
     source_kind: str,
     source_status: str,
     phase: str | None = None,
+    source_metadata: dict[str, str] | None = None,
 ) -> dict:
     """Upload the original file and insert its ``sources`` row."""
     file_hash = hashlib.sha256(content).hexdigest()
@@ -251,6 +267,7 @@ async def _store_source(
                     "file_size_bytes": len(content),
                     "status": source_status,
                     "source_kind": source_kind,
+                    **({"source_metadata": source_metadata} if source_metadata else {}),
                 },
                 phase,
             ),

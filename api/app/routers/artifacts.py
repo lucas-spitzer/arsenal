@@ -116,6 +116,7 @@ async def upload_workspace_library_artifact(
             wiki_entries=wiki_entries,
             assessments=assessments,
             storage=storage,
+            source_catalog=await sources.list_for_workspace(workspace.id, user.id),
         )
     except LibraryArtifactError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

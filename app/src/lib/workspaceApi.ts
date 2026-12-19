@@ -261,8 +261,21 @@ export async function deleteSource(workspaceId: string, sourceId: string): Promi
   await apiRequestVoid(`/workspaces/${workspaceId}/sources/${sourceId}`, { method: 'DELETE' })
 }
 
-export async function uploadSource(workspaceId: string, file: File, phase?: Phase | null): Promise<Source> {
-  return uploadMultipart<Source>(withPhase(`/workspaces/${workspaceId}/sources`, phase), file)
+export async function uploadSource(
+  workspaceId: string,
+  file: File,
+  phase?: Phase | null,
+  details?: ReferenceSourceRequest,
+): Promise<Source> {
+  const fields = details
+    ? {
+        name: details.name,
+        ...(details.background ? { background: details.background } : {}),
+        ...(details.document_type ? { document_type: details.document_type } : {}),
+        ...(details.issuing_authority ? { issuing_authority: details.issuing_authority } : {}),
+      }
+    : undefined
+  return uploadMultipart<Source>(withPhase(`/workspaces/${workspaceId}/sources`, phase), file, fields)
 }
 
 export interface ReferenceSourceRequest {

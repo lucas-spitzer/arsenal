@@ -19,6 +19,7 @@ export function FoundrySources() {
     isLoading,
     error,
     deleteSource,
+    uploadSource,
     uploadLibraryArtifact,
     createReferenceSource,
   } = useWorkspaceData()
@@ -252,8 +253,8 @@ export function FoundrySources() {
         open={uploadOpen}
         sources={uploadSources}
         onClose={() => setUploadOpen(false)}
-        onCreateDocument={async (request) => {
-          await createReferenceSource(request)
+        onUploadDocument={async (file, request) => {
+          await uploadSource(file, request)
           setUploadOpen(false)
         }}
         onUploadArtifact={async (request) => {

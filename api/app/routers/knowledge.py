@@ -120,6 +120,7 @@ async def create_knowledge_project(
     if span_classes:
         rows = await lessons.list_with_children(workspace.id, phase=phase)
         class_catalog = [{"id": row["id"], "title": row["title"]} for row in rows]
+    source_catalog = await sources.list_for_workspace(workspace.id, user.id)
     owner_workspace = await workspaces.get_for_owner(workspace.id, user.id)
     if not owner_workspace:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")
@@ -154,6 +155,7 @@ async def create_knowledge_project(
             storage=storage,
             many_classes=span_classes,
             class_catalog=class_catalog,
+            source_catalog=source_catalog,
             phase=phase,
         )
         return await _detail(service, project, storage)

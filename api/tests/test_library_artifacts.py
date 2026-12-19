@@ -103,6 +103,7 @@ def _upload(
     wiki: _Wiki | None = None,
     quizzes: _Quizzes | None = None,
     storage: _Storage | None = None,
+    source_catalog: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], _Artifacts, _Wiki, _Quizzes, _Storage]:
     artifact_rows = artifacts or _Artifacts()
     wiki_rows = wiki or _Wiki()
@@ -122,6 +123,7 @@ def _upload(
             wiki_entries=wiki_rows,  # type: ignore[arg-type]
             assessments=quiz_rows,  # type: ignore[arg-type]
             storage=stored,  # type: ignore[arg-type]
+            source_catalog=source_catalog,
         ),
     )
     return result, artifact_rows, wiki_rows, quiz_rows, stored
@@ -205,7 +207,7 @@ def test_knowledge_json_writes_terms_lists_abbreviations_and_questions_without_a
             "terms": [
                 {"term": "Friction", "definition": "The force that makes the simple difficult."},
             ],
-            "key_lists": [
+            "lists": [
                 {
                     "concept": "Centers of Gravity",
                     "overview": "Sources of strength.",
@@ -395,3 +397,42 @@ def test_question_image_is_rejected_on_a_library_import() -> None:
 
     assert wiki.inserted == []
     assert quizzes.rows == []
+
+
+def test_library_knowledge_can_link_a_named_source() -> None:
+    content = json.dumps(
+        {
+            "terms": [
+                {
+                    "term": "Friction",
+                    "definition": "Resistance that slows action.",
+                    "source": "MCDP 1 Warfighting",
+                },
+            ],
+            "questions": [
+                {
+                    "question": "What resists action?",
+                    "correct": ["Friction"],
+                    "distractors": ["Tempo"],
+                    "source": "MCDP 1 Warfighting",
+                },
+            ],
+        },
+    ).encode()
+
+    _result, _artifacts, wiki, quizzes, _storage = _upload(
+        artifact_type="knowledge",
+        filename="notes.json",
+        content=content,
+        source_catalog=[
+            {
+                "id": "src-warfighting",
+                "filename": "warfighting.pdf",
+                "source_metadata": {"display_name": "MCDP 1 Warfighting"},
+            },
+        ],
+    )
+
+    assert wiki.inserted[0]["evidence"] == [{"source_id": "src-warfighting"}]
+    assert wiki.inserted[0]["origin"]["source_id"] == "src-warfighting"
+    assert quizzes.rows[0]["source_id"] == "src-warfighting"

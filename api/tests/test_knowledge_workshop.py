@@ -837,7 +837,7 @@ def test_json_elos_use_the_project_title_and_are_not_flashcards() -> None:
                     "elo_reference": commission,
                 },
             ],
-            "key_lists": [
+            "lists": [
                 {
                     "concept": "The Four Commissioning Virtues",
                     "overview": "The qualities attested in every commission.",
@@ -1187,7 +1187,7 @@ def _class_guide() -> bytes:
                     "importance": "essential",
                 },
             ],
-            "key_lists": [
+            "lists": [
                 {
                     "concept": "The three MAGTFs",
                     "overview": "Marine air-ground task forces by size.",
@@ -1529,7 +1529,7 @@ def test_abbreviation_tag_matches_a_longer_concept_name() -> None:
     service, projects, wiki = _question_pack_service()
     content = json.dumps(
         {
-            "key_lists": [
+            "lists": [
                 {
                     "concept": "DAD Triad",
                     "overview": "Disclosure, alteration, and denial.",
@@ -1562,3 +1562,161 @@ def test_abbreviation_tag_matches_a_longer_concept_name() -> None:
 
     dad = next(row for row in wiki.inserted if row["preferred_label"] == "DAD Triad")
     assert projects.quizzes[0]["citations"] == [{"uri": f"wiki://{dad['id']}", "type": "wiki"}]
+
+
+_WARFIGHTING_SOURCE = {
+    "id": "src-warfighting",
+    "filename": "warfighting.pdf",
+    "source_metadata": {"display_name": "MCDP 1 Warfighting"},
+    "status": "awaiting_file",
+}
+
+
+def test_named_source_is_stored_on_wiki_questions_and_flashcards() -> None:
+    service, projects, wiki = _question_pack_service()
+    content = json.dumps(
+        {
+            "terms": [
+                {
+                    "term": "Friction",
+                    "definition": "Resistance that slows action.",
+                    "source": "MCDP 1 Warfighting",
+                },
+            ],
+            "questions": [
+                {
+                    "question": "What resists action?",
+                    "term": "Friction",
+                    "correct": ["Friction"],
+                    "distractors": ["Tempo"],
+                    "source": "mcdp 1 warfighting",
+                },
+            ],
+        },
+    ).encode()
+
+    asyncio.run(service.create(
+        workspace_id="ws-1",
+        owner_id="user-1",
+        workspace_slug="acme",
+        title="Chapter 1",
+        source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+        raw_notes="",
+        filename="chapter-1.json",
+        content_type="application/json",
+        content=content,
+        storage=_Storage(),
+        source_catalog=[_WARFIGHTING_SOURCE],
+    ))
+
+    term = wiki.inserted[0]
+    assert term["evidence"] == [{"source_id": "src-warfighting"}]
+    assert term["origin"]["source_id"] == "src-warfighting"
+    assert projects.quizzes[0]["source_id"] == "src-warfighting"
+    assert projects.flashcards[0]["source_id"] == "src-warfighting"
+
+
+def test_unknown_source_name_rejects_the_upload() -> None:
+    service, projects, wiki = _question_pack_service()
+    content = json.dumps(
+        {
+            "terms": [
+                {
+                    "term": "Friction",
+                    "definition": "Resistance that slows action.",
+                    "source": "Missing Book",
+                },
+            ],
+        },
+    ).encode()
+
+    with pytest.raises(KnowledgeProjectError, match="No source named Missing Book"):
+        asyncio.run(service.create(
+            workspace_id="ws-1",
+            owner_id="user-1",
+            workspace_slug="acme",
+            title="Chapter 1",
+            source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+            raw_notes="",
+            filename="chapter-1.json",
+            content_type="application/json",
+            content=content,
+            storage=_Storage(),
+            source_catalog=[_WARFIGHTING_SOURCE],
+        ))
+
+    assert projects.created is None
+    assert wiki.inserted == []
+
+
+def test_duplicate_source_name_rejects_the_upload() -> None:
+    service, projects, wiki = _question_pack_service()
+    content = json.dumps(
+        {
+            "terms": [
+                {
+                    "term": "Friction",
+                    "definition": "Resistance that slows action.",
+                    "source": "MCDP 1 Warfighting",
+                },
+            ],
+        },
+    ).encode()
+
+    with pytest.raises(KnowledgeProjectError, match="More than one source is named MCDP 1 Warfighting"):
+        asyncio.run(service.create(
+            workspace_id="ws-1",
+            owner_id="user-1",
+            workspace_slug="acme",
+            title="Chapter 1",
+            source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+            raw_notes="",
+            filename="chapter-1.json",
+            content_type="application/json",
+            content=content,
+            storage=_Storage(),
+            source_catalog=[
+                _WARFIGHTING_SOURCE,
+                {**_WARFIGHTING_SOURCE, "id": "src-warfighting-2"},
+            ],
+        ))
+
+    assert projects.created is None
+    assert wiki.inserted == []
+
+
+def test_omitted_source_keeps_the_upload_home() -> None:
+    service, projects, wiki = _question_pack_service()
+    content = json.dumps(
+        {
+            "terms": [
+                {"term": "Friction", "definition": "Resistance that slows action."},
+            ],
+            "questions": [
+                {
+                    "question": "What resists action?",
+                    "correct": ["Friction"],
+                    "distractors": ["Tempo"],
+                },
+            ],
+        },
+    ).encode()
+
+    asyncio.run(service.create(
+        workspace_id="ws-1",
+        owner_id="user-1",
+        workspace_slug="acme",
+        title="Chapter 1",
+        source={"id": "book-1", "slug": "security-plus", "status": "ready", "source_kind": "document"},
+        raw_notes="",
+        filename="chapter-1.json",
+        content_type="application/json",
+        content=content,
+        storage=_Storage(),
+        source_catalog=[_WARFIGHTING_SOURCE],
+    ))
+
+    assert wiki.inserted[0]["evidence"] == [{"source_id": "book-1"}]
+    assert "source_id" not in wiki.inserted[0]["origin"]
+    assert projects.quizzes[0]["source_id"] == "book-1"
+    assert projects.flashcards[0]["source_id"] == "book-1"

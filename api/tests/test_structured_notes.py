@@ -28,7 +28,7 @@ def test_a_repeated_abbreviation_keeps_the_first_and_adds_a_new_title() -> None:
     assert notes.entries[0]["aliases"] == ["Media Access Control", "Message Authentication Code"]
 
 
-def test_lists_is_read_the_same_way_as_key_lists() -> None:
+def test_lists_is_the_canonical_list_key() -> None:
     notes = parse_structured_notes(
         json.dumps(
             {
@@ -46,6 +46,108 @@ def test_lists_is_read_the_same_way_as_key_lists() -> None:
     assert notes.entries[0]["entry_kind"] == "list"
     assert notes.entries[0]["label"] == "The three MAGTFs"
     assert notes.entries[0]["items"][0]["name"] == "MEF"
+
+
+def test_key_lists_is_still_read_as_lists() -> None:
+    notes = parse_structured_notes(
+        json.dumps(
+            {
+                "key_lists": [
+                    {
+                        "concept": "The three MAGTFs",
+                        "overview": "Marine air-ground task forces by size.",
+                        "items": [{"name": "MEF", "details": "The largest."}],
+                    },
+                ],
+            },
+        ),
+    )
+    assert notes is not None
+    assert notes.entries[0]["entry_kind"] == "list"
+    assert notes.entries[0]["label"] == "The three MAGTFs"
+
+
+def test_lists_and_key_lists_together_are_rejected() -> None:
+    with pytest.raises(StructuredNotesError, match="both lists and key_lists"):
+        parse_structured_notes(
+            json.dumps(
+                {
+                    "lists": [
+                        {
+                            "concept": "The three MAGTFs",
+                            "overview": "By size.",
+                            "items": [{"name": "MEF", "details": "The largest."}],
+                        },
+                    ],
+                    "key_lists": [
+                        {
+                            "concept": "Forms of Friction",
+                            "overview": "Kinds of resistance.",
+                            "items": [{"name": "Physical", "details": "Terrain."}],
+                        },
+                    ],
+                },
+            ),
+        )
+
+
+def test_optional_source_is_kept_on_each_kind() -> None:
+    notes = parse_structured_notes(
+        json.dumps(
+            {
+                "terms": [
+                    {
+                        "term": "Friction",
+                        "definition": "Resistance that slows action.",
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+                "lists": [
+                    {
+                        "concept": "Forms of Friction",
+                        "overview": "Kinds of resistance.",
+                        "items": [{"name": "Physical", "details": "Terrain."}],
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+                "abbreviations": [
+                    {
+                        "abbreviation": "MEF",
+                        "title": "Marine Expeditionary Force",
+                        "definition": "The largest MAGTF.",
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+                "elos": [
+                    {
+                        "elo": "Explain friction.",
+                        "response": "Friction resists every action.",
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+                "compares": [
+                    {
+                        "a": "Offense",
+                        "b": "Defense",
+                        "overview": "Two forms of combat.",
+                        "diffs": [{"dimension": "Initiative", "a": "Seizes it.", "b": "Yields it."}],
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+                "questions": [
+                    {
+                        "question": "What resists action?",
+                        "correct": ["Friction"],
+                        "distractors": ["Tempo"],
+                        "source": "MCDP 1 Warfighting",
+                    },
+                ],
+            },
+        ),
+    )
+    assert notes is not None
+    assert {entry["source"] for entry in notes.entries} == {"MCDP 1 Warfighting"}
+    assert notes.questions[0]["source"] == "MCDP 1 Warfighting"
 
 
 def test_warfighting_notes_become_terms_and_lists() -> None:
@@ -140,7 +242,7 @@ def test_chapter_elos_stay_a_separate_kind() -> None:
                         "definition": "The presumption of character that underwrites command.",
                     },
                 ],
-                "key_lists": [
+                "lists": [
                     {
                         "concept": "The Four Commissioning Virtues",
                         "elo_reference": commission,

@@ -73,6 +73,41 @@ def reference_source_row(
     }
 
 
+def upload_source_metadata(
+    *,
+    name: str | None,
+    background: str | None,
+    document_type: str | None,
+    issuing_authority: str | None,
+) -> dict[str, str]:
+    """Optional labels stored with an uploaded document."""
+    metadata: dict[str, str] = {}
+    if name is not None and name.strip():
+        metadata["display_name"] = _required_name(name)
+    cleaned_background = _optional_text(
+        background,
+        limit=MAX_REFERENCE_BACKGROUND_LENGTH,
+        label="Background",
+    )
+    cleaned_type = _optional_text(
+        document_type,
+        limit=MAX_REFERENCE_DETAIL_LENGTH,
+        label="Document type",
+    )
+    cleaned_authority = _optional_text(
+        issuing_authority,
+        limit=MAX_REFERENCE_DETAIL_LENGTH,
+        label="Issuing authority",
+    )
+    if cleaned_background:
+        metadata["background"] = cleaned_background
+    if cleaned_type:
+        metadata["document_type"] = cleaned_type
+    if cleaned_authority:
+        metadata["issuing_authority"] = cleaned_authority
+    return metadata
+
+
 def _required_name(name: str) -> str:
     cleaned = " ".join(name.split())
     if not cleaned:

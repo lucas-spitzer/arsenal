@@ -13,6 +13,7 @@ from typing import Any
 
 from app.artifact_paths import audiobook_object_path, next_available_slug, storage_slug
 from app.intellex.wiki_candidates import promote_candidates
+from app.knowledge.source_links import SourceLinkError, bind_note_sources
 from app.knowledge.structured_notes import (
     StructuredNotes,
     StructuredNotesError,
@@ -88,6 +89,7 @@ async def upload_library_artifact(
     wiki_entries: WikiEntryRepository,
     assessments: AssessmentRepository,
     storage: SupabaseStorageClient,
+    source_catalog: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Store one audiobook or import one knowledge file for ``source``."""
     cleaned_title = clean_title(title)
@@ -133,6 +135,7 @@ async def upload_library_artifact(
             content=content,
             wiki_entries=wiki_entries,
             assessments=assessments,
+            source_catalog=source_catalog,
         )
         return {
             "artifact_type": KNOWLEDGE,
@@ -234,6 +237,7 @@ async def _import_knowledge(
     content: bytes,
     wiki_entries: WikiEntryRepository,
     assessments: AssessmentRepository,
+    source_catalog: list[dict[str, Any]] | None = None,
 ) -> dict[str, int]:
     try:
         safe_filename = sanitize_upload_filename(filename)
@@ -248,6 +252,10 @@ async def _import_knowledge(
     try:
         notes = require_structured_notes(text, filename=safe_filename)
     except StructuredNotesError as exc:
+        raise LibraryArtifactError(str(exc)) from exc
+    try:
+        bind_note_sources(notes, source_catalog)
+    except SourceLinkError as exc:
         raise LibraryArtifactError(str(exc)) from exc
     if any(isinstance(question.get("image"), dict) for question in notes.questions):
         raise LibraryArtifactError(
