@@ -20,6 +20,7 @@ import { ConfigureStep } from './ConfigureStep'
 import { DraftView } from './DraftView'
 import { GeneratingView } from './GeneratingView'
 import { SetupStep } from './SetupStep'
+import { ContentWorkshop } from './ContentWorkshop'
 import { KnowledgeWorkshop } from './KnowledgeWorkshop'
 import { StudyMaterialList } from './StudyMaterialList'
 
@@ -40,7 +41,7 @@ export function FoundryDesign() {
   const [reloadKey, setReloadKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [view, setView] = useState<DesignView>({ kind: 'list' })
-  const [product, setProduct] = useState<'study' | 'knowledge'>('study')
+  const [product, setProduct] = useState<'study' | 'knowledge' | 'content'>('study')
 
   useEffect(() => {
     getStudyCatalog()
@@ -68,8 +69,13 @@ export function FoundryDesign() {
     setReloadKey((key) => key + 1)
   }
 
+  if (product === 'content' && workspaceId) {
+    return <ContentWorkshop key={workspaceId + phase} workspace={workspaceId} phase={phase ?? 'I'}
+      study={() => setProduct('study')} knowledge={() => setProduct('knowledge')} />
+  }
+
   if (product === 'knowledge' && view.kind === 'list') {
-    return <KnowledgeWorkshop onShowStudy={() => setProduct('study')} />
+    return <KnowledgeWorkshop onShowContent={() => setProduct('content')} onShowStudy={() => setProduct('study')} />
   }
 
   if (!catalog) {
@@ -118,6 +124,9 @@ export function FoundryDesign() {
           </button>
           <button type="button" role="tab" aria-selected={false} onClick={() => setProduct('knowledge')}>
             Knowledge
+          </button>
+          <button type="button" role="tab" aria-selected={false} onClick={() => setProduct('content')}>
+            Content
           </button>
         </div>
         <div className="dsn-header-actions">
