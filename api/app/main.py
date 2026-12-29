@@ -20,6 +20,7 @@ from app.routers import (
     assessments,
     atlas,
     calendar,
+    content,
     email_code,
     image,
     llm,
@@ -107,6 +108,7 @@ app.include_router(image.router)
 app.include_router(assistant.router)
 app.include_router(study_materials.router)
 app.include_router(knowledge.router)
+app.include_router(content.router)
 app.include_router(calendar.router)
 app.include_router(lessons.router)
 

@@ -1,6 +1,6 @@
 # Foundry Supabase Setup
 
-Use the numbered scripts (`01`–`04`) to bootstrap a **fresh** Supabase project. They contain the full current schema and stage seeds.
+Use the numbered scripts (`01`–`05`) to bootstrap a **fresh** Supabase project. They contain the full current schema and stage seeds.
 
 Operator patches (`alter-*.sql`, `restore-stages.sql`) are for **existing** databases only — do not include them in the greenfield loop.
 
@@ -19,6 +19,7 @@ supabase/setup/01-auth-and-extensions.sql
 supabase/setup/02-schema.sql
 supabase/setup/03-seed-stages.sql
 supabase/setup/04-storage-and-rls.sql
+supabase/setup/05-content.sql
 ```
 
 Example with the Supabase CLI linked to your project:
@@ -28,7 +29,8 @@ for f in \
   supabase/setup/01-auth-and-extensions.sql \
   supabase/setup/02-schema.sql \
   supabase/setup/03-seed-stages.sql \
-  supabase/setup/04-storage-and-rls.sql
+  supabase/setup/04-storage-and-rls.sql \
+  supabase/setup/05-content.sql
 do
   supabase db execute --file "$f"
 done
@@ -286,3 +288,53 @@ The active ingest pipeline uses structuring stages + `source-research` 2.1. `web
 |------|----------|
 | `01`–`04` above | New project, greenfield install |
 | `alter-*.sql` / `restore-stages.sql` | Existing project that needs a targeted patch |
+
+## Foundry Content and Sky High Academy
+
+Existing installations on the current schema only need [05-content.sql](05-content.sql).
+Check the artifact type constraint against any local custom types first. For a custom
+SOURCES_BUCKET, allow video/mp4 there as well. Keep both buckets private and check for
+site-specific storage policies allowing general reads. Deploy the API and worker together.
+The worker needs Playwright Chromium, FFmpeg with libmp3lame and libx264, and the desired
+fonts. Use the existing Redis queue and workspace Study Material, Design Image and Narration
+settings.
+
+### Private import
+
+Keep the private checkout outside this repository. On a trusted machine configured with
+the API environment, run the following from the Arsenal root. The first invocation only
+validates local files. Replace the example email with an existing active Arsenal admin.
+
+```bash
+cd api
+python -m scripts.import_sky_high /private/path/to/sky-high
+python -m scripts.import_sky_high /private/path/to/sky-high --admin-email admin@example.org --apply
+```
+
+The importer creates or reuses Sky High Academy for that owner, rejects conflicting
+ownership, and uploads PNGs to workspace-specific, content-addressed paths. It replaces
+the reference index only after all uploads succeed and preserves an existing style.
+Rerun after an interrupted import. The private checkout, credentials, and generated
+media must stay out of Git. Old versions remain in storage for existing snapshots.
+
+### Review a short
+
+1. Select a workspace and open Foundry → Design → Content. Save its style before creating
+   the draft. Preview imported layouts in Workspace style. The logo is automatic, and
+   individual icons are selectable. Layout references are for human review.
+2. Choose a wiki entry or paste a source. Auto pairs Understand with Diagram, Solve with
+   Panels and Memorize with Table. Override any pairing. Target seconds guide script
+   length. Actual duration follows the synthesized narration.
+3. Generate and edit the manifest. Check quotes against the snapshot and verify claims
+   manually. Exact quote checks cannot establish entailment. Render a graphic, review
+   the script, approve narration, then render the static video. Export edits before
+   leaving the page. Only successfully submitted stages persist.
+4. Private links expire after 15 minutes. Refresh links to reopen files. Saving a video
+   copies the branded result into the workspace artifact library under its normal access
+   rules. The original reference files stay private. No social posting occurs.
+
+Source and style text go to the configured language model. Optional generated art sends
+art direction, palette and headline to the image provider. Approved narration goes to
+the speech provider. Private reference images are composited locally. Discarding a job
+prevents its result from being applied, but does not stop in-flight provider charges.
+Failed or superseded jobs may leave unreferenced storage objects.
