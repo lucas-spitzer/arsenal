@@ -11,16 +11,21 @@ import {
 } from './types'
 
 describe('quizLaunchFromScope', () => {
-  it('opens a Subject Exam on the class first, then the book', () => {
+  it('opens a Subject Exam on the source', () => {
     expect(quizLaunchFromScope({ sourceId: 'src-1', lessonId: 'les-1' })).toEqual({
       mode: 'subject',
-      subjectKind: 'lesson',
-      subjectId: 'les-1',
+      subjectKind: 'source',
+      subjectId: 'src-1',
     })
     expect(quizLaunchFromScope({ sourceId: 'src-1', lessonId: null })).toEqual({
       mode: 'subject',
       subjectKind: 'source',
       subjectId: 'src-1',
+    })
+    expect(quizLaunchFromScope({ sourceId: null, lessonId: 'les-1' })).toEqual({
+      mode: 'subject',
+      subjectKind: 'lesson',
+      subjectId: 'les-1',
     })
   })
 

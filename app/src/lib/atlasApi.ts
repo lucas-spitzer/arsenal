@@ -232,6 +232,7 @@ export async function submitExamAnswer(
     options: string[]
     selected_index?: number
     selected_indices?: number[]
+    response?: string
   },
 ): Promise<AnswerSubmitResult> {
   return apiRequest<AnswerSubmitResult>(

@@ -118,7 +118,7 @@ class KnowledgeProjectService:
         if many_classes:
             if lesson is not None or source is not None:
                 raise KnowledgeProjectError(
-                    "A pack that names its classes does not also pick one book or class.",
+                    "A pack that names its sources does not also pick one source.",
                 )
             return await self._create_lesson_questions(
                 workspace_id=workspace_id,
@@ -137,7 +137,7 @@ class KnowledgeProjectService:
                 phase=phase,
             )
         if lesson is not None and source is not None:
-            raise KnowledgeProjectError("Choose a book or a class.")
+            raise KnowledgeProjectError("Choose one source.")
         if lesson is not None:
             return await self._create_lesson_questions(
                 workspace_id=workspace_id,
@@ -155,7 +155,7 @@ class KnowledgeProjectService:
                 phase=phase,
             )
         if source is None:
-            raise KnowledgeProjectError("Choose a book or a class.")
+            raise KnowledgeProjectError("Choose a source.")
         cleaned_title = " ".join(title.split())
         if not cleaned_title:
             raise KnowledgeProjectError("Give the project a title.")
@@ -177,9 +177,9 @@ class KnowledgeProjectService:
         except KnowledgeUploadError as exc:
             raise KnowledgeProjectError(str(exc)) from exc
         if source.get("source_kind", "document") != "document":
-            raise KnowledgeProjectError("The book must be a document source.")
-        if source.get("status") != "ready":
-            raise KnowledgeProjectError("Choose a source that has finished ingest.")
+            raise KnowledgeProjectError("Choose a document source.")
+        if source.get("status") not in {"ready", "awaiting_file"}:
+            raise KnowledgeProjectError("Choose a source that is ready or waiting for a file.")
 
         try:
             project = await self.projects.create(
@@ -233,13 +233,13 @@ class KnowledgeProjectService:
         source_catalog: list[dict[str, Any]] | None = None,
         phase: str | None = None,
     ) -> dict[str, Any]:
-        """Save a question pack or a study guide on a class.
+        """Save a question pack or a study guide on a leftover class row.
 
-        A single class accepts the same JSON as a book: terms, lists, ELOs,
+        A single class accepts the same JSON as a source: terms, lists, ELOs,
         abbreviations, and compares become wiki entries, and questions become
-        practice rows. ``class_catalog`` still files each question under the
-        class named in its term, and that pack cannot carry wiki entries.
-        The project then belongs to neither one book nor one class.
+        practice rows. ``class_catalog`` files each question under the source
+        named in its term, and that pack cannot carry wiki entries.
+        The project then belongs to no single source.
         """
         cleaned_title = " ".join(title.split())
         if not cleaned_title:
@@ -258,8 +258,8 @@ class KnowledgeProjectService:
         self._bind_sources(parsed, source_catalog)
         if parsed.entries and class_catalog is not None:
             raise KnowledgeProjectError(
-                "This file has wiki entries. Put terms, lists, ELOs, and abbreviations on a book. "
-                "A class upload is practice questions.",
+                "This file has wiki entries. Put terms, lists, ELOs, and abbreviations on one source. "
+                "A pack that names a source on each question is practice questions.",
             )
         if parsed.entries:
             if lesson is None:
@@ -1542,11 +1542,11 @@ def _assessment_rows(
 
 
 def _question_terms(text: str, count: int) -> list[str]:
-    """Class title on each question, in file order."""
+    """Source title on each question, in file order."""
     payload = json.loads(text)
     raw = payload.get("questions") if isinstance(payload, dict) else None
     if not isinstance(raw, list) or len(raw) != count:
-        raise KnowledgeProjectError("Could not match each question to a class.")
+        raise KnowledgeProjectError("Could not match each question to a source.")
     terms: list[str] = []
     for item in raw:
         if not isinstance(item, dict):
@@ -1561,17 +1561,17 @@ def _assign_classes(
     terms: list[str],
     catalog: list[dict[str, Any]],
 ) -> None:
-    """Point each question at the class named in ``term``, and drop that wiki cite."""
+    """Point each question at the source named in ``term``, and drop that wiki cite."""
     by_title: dict[str, str] = {}
-    for lesson in catalog:
-        title = " ".join(str(lesson.get("title") or "").split())
-        lesson_id = str(lesson.get("id") or "").strip()
-        if not title or not lesson_id:
+    for source in catalog:
+        title = " ".join(str(source.get("title") or "").split())
+        source_id = str(source.get("id") or "").strip()
+        if not title or not source_id:
             continue
         key = title.casefold()
-        if key in by_title and by_title[key] != lesson_id:
-            raise KnowledgeProjectError(f"Two classes share the title '{title}'.")
-        by_title[key] = lesson_id
+        if key in by_title and by_title[key] != source_id:
+            raise KnowledgeProjectError(f"Two sources share the title '{title}'.")
+        by_title[key] = source_id
 
     missing: list[str] = []
     unknown: list[str] = []
@@ -1580,13 +1580,13 @@ def _assign_classes(
         if not term:
             missing.append(str(index))
             continue
-        lesson_id = by_title.get(term.casefold())
-        if lesson_id is None:
+        source_id = by_title.get(term.casefold())
+        if source_id is None:
             if term.casefold() not in seen_unknown:
                 seen_unknown.add(term.casefold())
                 unknown.append(term)
             continue
-        question["lesson_id"] = lesson_id
+        question["source_id"] = source_id
         cite = question.get("citation")
         cite_label = " ".join(str(cite.get("label") or "").split()) if isinstance(cite, dict) else ""
         if isinstance(cite, dict) and str(cite.get("kind") or "") == "term" and cite_label.casefold() == term.casefold():
@@ -1597,9 +1597,9 @@ def _assign_classes(
     if missing:
         label = "Question" if len(missing) == 1 else "Questions"
         verb = "names" if len(missing) == 1 else "name"
-        parts.append(f"{label} {', '.join(missing)} {verb} no class.")
+        parts.append(f"{label} {', '.join(missing)} {verb} no source.")
     if unknown:
-        parts.append(f"No class named {', '.join(unknown)}.")
+        parts.append(f"No source named {', '.join(unknown)}.")
     raise KnowledgeProjectError(" ".join(parts))
 
 

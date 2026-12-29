@@ -227,6 +227,7 @@ function lesson(overrides: Partial<Lesson> = {}): Lesson {
   return {
     id: 'lesson-1',
     workspace_id: 'ws-1',
+    source_id: 'src-lesson-1',
     title: 'Combat Orders',
     sort_order: 0,
     notes: null,
@@ -279,7 +280,7 @@ describe('library ELO shelves', () => {
       kind: 'elo',
       id: 'lesson-1',
       title: '2 ELOs',
-      sourceId: null,
+      sourceId: 'src-lesson-1',
       lessonId: 'lesson-1',
       sourceName: 'Combat Orders',
       runnerPage: 'objectives',
@@ -365,17 +366,17 @@ describe('library ELO shelves', () => {
     expect(elos[0]?.searchText).toContain('Explain the commission.')
   })
 
-  it('keeps a class shelf separate from a book shelf with the same name', () => {
-    const classItem = lessonLibraryItems([lesson({ title: 'Warfighting' })])[0]
+  it('puts a class ELO on its source shelf and keeps a different source separate', () => {
+    const classItem = lessonLibraryItems([lesson({ title: 'Warfighting', source_id: 'src-class' })])[0]
     const bookItem = wikiElosToOutputItems(
       [wikiEntry({ preferred_label: 'Explain tempo.', entry_kind: 'elo', origin: { source_id: 'src-book' }, evidence: [] })],
       () => 'Warfighting',
     )[0]
     expect(classItem && bookItem).toBeTruthy()
     if (!classItem || !bookItem) return
-    expect(outputShelfKey(classItem)).toBe('lesson:lesson-1')
+    expect(outputShelfKey(classItem)).toBe('source:src-class')
     expect(outputShelfKey(bookItem)).toBe('source:src-book')
-    expect(filterOutputs([classItem, bookItem], { search: '', type: 'all', sourceId: 'lesson-1' })).toEqual([classItem])
+    expect(filterOutputs([classItem, bookItem], { search: '', type: 'all', sourceId: 'src-class' })).toEqual([classItem])
     expect(filterOutputs([classItem, bookItem], { search: '', type: 'elo', sourceId: 'src-book' })).toEqual([bookItem])
   })
 })
@@ -606,7 +607,7 @@ describe('library shelves', () => {
       kind: 'elo',
       id: 'virtues',
       sourceName: 'Cardinal Virtues',
-      sourceId: null,
+      sourceId: 'src-virtues',
       lessonId: 'lesson-virtues',
       createdAt: '2026-10-29T18:00:00Z',
     }),
@@ -614,7 +615,7 @@ describe('library shelves', () => {
       kind: 'elo',
       id: 'decision',
       sourceName: 'Decision Making',
-      sourceId: null,
+      sourceId: 'src-decision',
       lessonId: 'lesson-decision',
       createdAt: '2026-10-27T00:00:00Z',
     }),
@@ -622,7 +623,7 @@ describe('library shelves', () => {
       kind: 'elo',
       id: 'human',
       sourceName: 'Human Performance Methodologies',
-      sourceId: null,
+      sourceId: 'src-human',
       lessonId: 'lesson-human',
       createdAt: '2026-10-29T01:00:00Z',
     }),
@@ -630,38 +631,38 @@ describe('library shelves', () => {
       kind: 'elo',
       id: 'uniforms',
       sourceName: 'Marine Corps Uniforms and Customs and Courtesies',
-      sourceId: null,
+      sourceId: 'src-uniforms',
       lessonId: 'lesson-uniforms',
       createdAt: '',
     }),
   ]
 
-  it('puts book shelves above class shelves and keeps other book tiles under All', () => {
+  it('lists every source together and keeps other source tiles under All', () => {
     const shelves = libraryShelves(items)
 
-    expect(shelves.books.map((shelf) => shelf.name)).toEqual(['Armed Forces Officer'])
-    expect(shelves.books[0]?.items.map((item) => item.kind)).toEqual(['book', 'wiki', 'question'])
-    expect(shelves.classes.map((shelf) => shelf.name)).toEqual([
+    expect(shelves.map((shelf) => shelf.name)).toEqual([
+      'Armed Forces Officer',
       'Cardinal Virtues',
       'Decision Making',
       'Human Performance Methodologies',
       'Marine Corps Uniforms and Customs and Courtesies',
     ])
+    expect(shelves[0]?.items.map((item) => item.kind)).toEqual(['book', 'wiki', 'question'])
   })
 
-  it('filters book tiles without changing class shelves', () => {
-    const shelves = libraryShelves(items, { bookKind: 'wiki', classKind: 'elo' })
+  it('filters wiki tiles without dropping other sources from All', () => {
+    const shelves = libraryShelves(items, { kind: 'wiki' })
 
-    expect(shelves.books[0]?.items.map((item) => item.kind)).toEqual(['wiki'])
-    expect(shelves.classes).toHaveLength(4)
+    expect(shelves).toHaveLength(1)
+    expect(shelves[0]?.items.map((item) => item.kind)).toEqual(['wiki'])
   })
 
-  it('puts practice questions on the class shelf and keeps them under Quiz', () => {
+  it('puts practice questions on the source shelf and keeps them under Quiz', () => {
     const questions = knowledgeLibraryItems(
       [{
         id: 'q1',
         lesson_id: 'lesson-virtues',
-        source_id: null,
+        source_id: 'src-virtues',
         difficulty: 'easy',
         created_at: '2026-10-02T00:00:00Z',
         question: 'What does MEF stand for?',
@@ -678,7 +679,7 @@ describe('library shelves', () => {
 
     expect(questions[0]).toMatchObject({
       lessonId: 'lesson-virtues',
-      sourceId: null,
+      sourceId: 'src-virtues',
       sourceName: 'Cardinal Virtues',
       title: '1 question',
     })
@@ -689,37 +690,37 @@ describe('library shelves', () => {
           kind: 'elo',
           id: 'virtues',
           sourceName: 'Cardinal Virtues',
-          sourceId: null,
+          sourceId: 'src-virtues',
           lessonId: 'lesson-virtues',
         }),
       ],
-      { classKind: 'quiz' },
+      { kind: 'quiz' },
     )
-    expect(shelves.classes[0]?.items.map((item) => item.kind)).toEqual(['question'])
-    expect(shelves.books).toEqual([])
+    expect(shelves[0]?.items.map((item) => item.kind)).toEqual(['question'])
   })
 
-  it('drops a shelf whose tiles are filtered out and leaves classes empty for Quiz', () => {
-    const wikiOnly = libraryShelves(items, { bookKind: 'audio' })
-    const quizzes = libraryShelves(items, { classKind: 'quiz' })
+  it('drops a shelf whose tiles are filtered out', () => {
+    const audioOnly = libraryShelves(items, { kind: 'audio' })
+    const quizzes = libraryShelves(items, { kind: 'quiz' })
 
-    expect(wikiOnly.books).toEqual([])
-    expect(wikiOnly.classes).toHaveLength(4)
-    expect(quizzes.classes).toEqual([])
-    expect(quizzes.books).toHaveLength(1)
+    expect(audioOnly).toEqual([])
+    expect(quizzes).toHaveLength(1)
+    expect(quizzes[0]?.name).toBe('Armed Forces Officer')
   })
 
-  it('sorts each section by name, and by day with an undated shelf last', () => {
+  it('sorts shelves by name, and by day with an undated shelf last', () => {
     const byName = libraryShelves(items, { sort: 'name' })
     const byUpdated = libraryShelves(items, { sort: 'updated' })
 
-    expect(byName.classes.map((shelf) => shelf.name)).toEqual([
+    expect(byName.map((shelf) => shelf.name)).toEqual([
+      'Armed Forces Officer',
       'Cardinal Virtues',
       'Decision Making',
       'Human Performance Methodologies',
       'Marine Corps Uniforms and Customs and Courtesies',
     ])
-    expect(byUpdated.classes.map((shelf) => shelf.name)).toEqual([
+    expect(byUpdated.map((shelf) => shelf.name)).toEqual([
+      'Armed Forces Officer',
       'Cardinal Virtues',
       'Human Performance Methodologies',
       'Decision Making',

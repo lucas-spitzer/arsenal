@@ -369,7 +369,7 @@ export function lessonLibraryItems(lessons: Lesson[]): OutputItem[] {
       title: objectiveCount > 0
         ? countLabel(objectiveCount, 'ELO')
         : countLabel(resourceCount, 'material'),
-      sourceId: null,
+      sourceId: lesson.source_id ?? null,
       lessonId: lesson.id,
       sourceName: lesson.title,
       footer: lesson.title,
@@ -391,14 +391,13 @@ export function lessonLibraryItems(lessons: Lesson[]): OutputItem[] {
 }
 
 export function outputShelfKey(item: Pick<OutputItem, 'lessonId' | 'sourceId' | 'sourceName'>): string {
-  if (item.lessonId) return `lesson:${item.lessonId}`
   if (item.sourceId) return `source:${item.sourceId}`
+  if (item.lessonId) return `lesson:${item.lessonId}`
   return `group:${item.sourceName}`
 }
 
 export type LibraryShelfSort = 'name' | 'updated'
-export type BookShelfKind = 'all' | 'book' | 'audio' | 'wiki' | 'elo'
-export type ClassShelfKind = 'all' | 'elo' | 'quiz'
+export type LibraryShelfKind = 'all' | 'book' | 'audio' | 'wiki' | 'elo' | 'quiz'
 
 export interface LibraryShelf {
   key: string
@@ -423,7 +422,7 @@ function shelfSearchText(item: OutputItem): string {
   return `${item.title} ${item.footer} ${item.sourceName} ${outputChipLabel(item)} ${item.searchText ?? ''}`.toLowerCase()
 }
 
-function matchesShelfKind(item: OutputItem, kind: BookShelfKind | ClassShelfKind): boolean {
+function matchesShelfKind(item: OutputItem, kind: LibraryShelfKind): boolean {
   if (kind === 'all') return true
   if (kind === 'quiz') return item.kind === 'question'
   return item.kind === kind
@@ -463,31 +462,27 @@ function groupShelves(items: OutputItem[], sort: LibraryShelfSort): LibraryShelf
     .sort((left, right) => compareShelves(sort, left, right))
 }
 
-/** Books above classes. A class shelf is any item with a lesson id. */
+/** One shelf per source. */
 export function libraryShelves(
   items: OutputItem[],
   {
     search = '',
-    bookKind = 'all',
-    classKind = 'all',
+    kind = 'all',
     sort = 'name',
   }: {
     search?: string
-    bookKind?: BookShelfKind
-    classKind?: ClassShelfKind
+    kind?: LibraryShelfKind
     sort?: LibraryShelfSort
   } = {},
-): { books: LibraryShelf[]; classes: LibraryShelf[] } {
+): LibraryShelf[] {
   const needle = search.trim().toLowerCase()
   const visible = needle
     ? items.filter((item) => shelfSearchText(item).includes(needle))
     : items
-  const books = visible.filter((item) => !item.lessonId && matchesShelfKind(item, bookKind))
-  const classes = visible.filter((item) => item.lessonId && matchesShelfKind(item, classKind))
-  return {
-    books: groupShelves(books, sort),
-    classes: groupShelves(classes, sort),
-  }
+  return groupShelves(
+    visible.filter((item) => matchesShelfKind(item, kind)),
+    sort,
+  )
 }
 
 interface KnowledgeRecord {
@@ -528,7 +523,7 @@ export function knowledgeLibraryItems<T extends KnowledgeRecord>(
     const first = batch[0]
     if (!first) return []
     const home = recordHome(first)
-    const sourceName = nameOf(home.lessonId ?? home.sourceId)
+    const sourceName = nameOf(home.sourceId ?? home.lessonId)
     const newest = batch.reduce((latest, record) =>
       record.created_at > latest.created_at ? record : latest,
     )
@@ -555,10 +550,11 @@ export function knowledgeLibraryItems<T extends KnowledgeRecord>(
 }
 
 function recordHome(record: KnowledgeRecord): { key: string; sourceId: string | null; lessonId: string | null } {
-  const lessonId = record.lesson_id ?? null
-  if (lessonId) return { key: `lesson:${lessonId}`, sourceId: null, lessonId }
   const sourceId = record.source_id ?? null
-  return { key: sourceId ?? '', sourceId, lessonId: null }
+  const lessonId = record.lesson_id ?? null
+  if (sourceId) return { key: `source:${sourceId}`, sourceId, lessonId }
+  if (lessonId) return { key: `lesson:${lessonId}`, sourceId: null, lessonId }
+  return { key: '', sourceId: null, lessonId: null }
 }
 
 export function useOutputs(): { items: OutputItem[]; sources: { id: string; name: string }[] } {
@@ -572,7 +568,9 @@ export function useOutputs(): { items: OutputItem[]; sources: { id: string; name
     const lessonTitles = new Map(readyLessons.map((lesson) => [lesson.id, lesson.title]))
     const nameOf = (id: string | null | undefined) => {
       if (!id) return UNASSIGNED
-      return lessonTitles.get(id) ?? sourceLabel(byId.get(id))
+      const source = byId.get(id)
+      if (source) return sourceLabel(source)
+      return lessonTitles.get(id) ?? UNASSIGNED
     }
 
     // Flashcards and wiki-term questions live only on the Flashcards tab.
@@ -635,7 +633,7 @@ export function useOutputs(): { items: OutputItem[]; sources: { id: string; name
     // Distinct sources that actually have outputs, sorted by name.
     const seen = new Map<string, string>()
     for (const item of items) {
-      const id = item.lessonId ?? item.sourceId
+      const id = item.sourceId ?? item.lessonId
       if (id && !seen.has(id)) seen.set(id, item.sourceName)
     }
     const sourceList = [...seen.entries()]

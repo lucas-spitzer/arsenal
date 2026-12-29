@@ -1,6 +1,6 @@
 import { ArrowDownUp, Search, SlidersHorizontal, X, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import type { BookShelfKind, ClassShelfKind, LibraryShelfSort } from '../../lib/academyOutputs'
+import type { LibraryShelfKind, LibraryShelfSort } from '../../lib/academyOutputs'
 import { useAcademyChrome } from './academyChromeContext'
 
 type KindChip<T extends string> = { value: T; label: string; icon: LucideIcon }
@@ -47,8 +47,7 @@ export function OutputFilterBar({
   onSearch,
   sort,
   onSort,
-  bookKind,
-  classKind,
+  kind,
   showSearch = true,
   searchPlaceholder = 'Search…',
   filters = null,
@@ -57,16 +56,14 @@ export function OutputFilterBar({
   onSearch?: (value: string) => void
   sort: LibraryShelfSort
   onSort: (value: LibraryShelfSort) => void
-  bookKind: BookShelfKind
-  classKind: ClassShelfKind
+  kind: LibraryShelfKind
   showSearch?: boolean
   searchPlaceholder?: string
   filters?: ReactNode
 }) {
   const { compact } = useAcademyChrome()
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const activeFilters =
-    (bookKind !== 'all' ? 1 : 0) + (classKind !== 'all' ? 1 : 0) + (sort !== 'name' ? 1 : 0)
+  const activeFilters = (kind !== 'all' ? 1 : 0) + (sort !== 'name' ? 1 : 0)
 
   const sortSelect = (
     <label className="lib__select">

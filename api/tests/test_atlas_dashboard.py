@@ -23,9 +23,10 @@ QUIZZES = {
 NAMES = {("source", "src-1"): "Warfighting", ("lesson", "les-1"): "Land Navigation"}
 
 
-def test_lesson_wins_over_source() -> None:
-    assert quiz_subject({"lesson_id": "les-1", "source_id": "src-1"}) == ("lesson", "les-1")
+def test_source_wins_over_lesson() -> None:
+    assert quiz_subject({"lesson_id": "les-1", "source_id": "src-1"}) == ("source", "src-1")
     assert quiz_subject({"lesson_id": None, "source_id": "src-1"}) == ("source", "src-1")
+    assert quiz_subject({"lesson_id": "les-1", "source_id": None}) == ("lesson", "les-1")
     assert quiz_subject({"lesson_id": None, "source_id": None}) is None
 
 

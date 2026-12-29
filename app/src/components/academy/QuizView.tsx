@@ -1,5 +1,5 @@
-import { Info, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Info, RotateCcw, Send, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useAtlas } from '../../features/atlas/atlasContext'
 import { usePhase } from '../../features/phase/phaseContext'
 import { useWorkspace } from '../../features/workspace/workspaceContext'
@@ -16,8 +16,7 @@ import {
 import { markAcademy } from '../../lib/academyPerf'
 import { stemPicture } from '../../lib/assessmentVisual'
 import { sourceDisplayName } from '../../lib/sourceDisplay'
-import type { Source } from '../../lib/workspaceApi'
-import { useLessons } from '../../lib/useLessons'
+import type { Quiz, Source } from '../../lib/workspaceApi'
 import { AssessmentPicture } from './AssessmentPicture'
 import { ChoiceOptions } from './ChoiceOptions.tsx'
 import { answerLabels, isMultipleSelect, listPhrase } from './choiceOptions'
@@ -27,8 +26,26 @@ import { StudyHead, StudyPanel, StudySourceReference } from './StudySessionChrom
 import { useStudyFullscreen } from './useStudyFullscreen'
 
 type Mode = 'full_practice' | 'subject'
-type Miss = { quizId: string; question: string; selected: string; answer: string }
-type Answered = { picked: number[]; feedback: AnswerSubmitResult }
+type Miss = {
+  quizId: string
+  question: string
+  selected: string
+  answer: string
+  shortAnswer: boolean
+  feedback: string | null
+}
+type Answered = { picked: number[]; response: string; feedback: AnswerSubmitResult }
+
+function isShortAnswerQuestion(question: ExamQuestion): boolean {
+  return question.subtype === 'short_answer'
+}
+
+function isExamEligibleQuiz(quiz: Quiz): boolean {
+  if (!quiz.question.trim()) return false
+  const kind = quiz.subtype ?? quiz.question_type
+  if (kind === 'short_answer') return true
+  return quiz.options.length >= 2
+}
 
 export function QuizView({
   sourceId = null,
@@ -43,7 +60,6 @@ export function QuizView({
   useEffect(() => {
     markAcademy('quiz-open')
   }, [])
-  const { lessons } = useLessons(activeWorkspace?.id ?? null)
   const { setLifetimeAp } = useAtlas()
   const { fullscreen, toggle } = useStudyFullscreen()
 
@@ -54,6 +70,7 @@ export function QuizView({
   const [attempt, setAttempt] = useState<ExamAttempt | null>(null)
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number[]>([])
+  const [responseDraft, setResponseDraft] = useState('')
   const [feedback, setFeedback] = useState<AnswerSubmitResult | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,16 +90,10 @@ export function QuizView({
       kind: 'source' as const,
       id: source.id,
       name: sourceDisplayName(source),
-      count: quizzes.filter((quiz) => quiz.source_id === source.id && !quiz.lesson_id).length,
+      count: quizzes.filter((quiz) => quiz.source_id === source.id && isExamEligibleQuiz(quiz)).length,
     }))
-    const lessonOpts = lessons.map((lesson) => ({
-      kind: 'lesson' as const,
-      id: lesson.id,
-      name: lesson.title,
-      count: quizzes.filter((quiz) => quiz.lesson_id === lesson.id).length,
-    }))
-    return [...sourceOpts, ...lessonOpts].filter((row) => row.count >= 10)
-  }, [sources, lessons, quizzes])
+    return sourceOpts.filter((row) => row.count >= 10)
+  }, [sources, quizzes])
   const subjectReady = subjectOptions.some((row) => row.kind === subjectKind && row.id === subjectId)
   const tacticsSource = useMemo(
     () => (phase === 'II' ? sources.find(isTacticsSource) ?? null : null),
@@ -101,6 +112,7 @@ export function QuizView({
   const current: ExamQuestion | null = questions[index] ?? null
   const picture = current ? stemPicture(current.visual) : null
   const multiple = isMultipleSelect(current?.subtype)
+  const shortAnswer = current ? isShortAnswerQuestion(current) : false
   const revealed = feedback !== null
   const isLast = index >= questions.length - 1
 
@@ -120,6 +132,7 @@ export function QuizView({
     setMasteredCount(0)
     setFeedback(null)
     setPicked([])
+    setResponseDraft('')
     setIndex(0)
     setAnswered({})
     try {
@@ -147,31 +160,76 @@ export function QuizView({
         options: current.options,
         ...(choosingSeveral ? { selected_indices: indices } : { selected_index: indices[0] ?? 0 }),
       })
-      setFeedback(result)
-      setAnswered((rows) => ({ ...rows, [index]: { picked: indices, feedback: result } }))
-      setLifetimeAp(result.lifetime_ap)
-      setApGained((value) => value + result.points_total)
-      if (result.newly_mastered) setMasteredCount((value) => value + 1)
-      if (result.correct) {
-        setFloatLabel(result.points_total > 0 ? `+${result.points_total} AP` : '')
-        window.clearTimeout(burstTimer.current)
-        burstTimer.current = window.setTimeout(() => setFloatLabel(null), CORRECT_BURST_MS)
-      }
-      if (!result.correct) {
-        const selectedLabels = indices.map((optionIndex) => current.options[optionIndex] ?? '').filter(Boolean)
-        setMisses((rows) => [
-          ...rows,
-          {
-            quizId: current.quiz_id,
-            question: current.question,
-            selected: listPhrase(selectedLabels),
-            answer: listPhrase(answerLabels(result.correct_options, result.right_answer)),
-          },
-        ])
-      }
+      applyExamResult(result, {
+        picked: indices,
+        response: '',
+        selected: listPhrase(indices.map((optionIndex) => current.options[optionIndex] ?? '').filter(Boolean)),
+        answer: listPhrase(answerLabels(result.correct_options, result.right_answer)),
+        shortAnswer: false,
+      })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not submit that answer.')
       if (!choosingSeveral) setPicked([])
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const applyExamResult = (
+    result: AnswerSubmitResult,
+    saved: { picked: number[]; response: string; selected: string; answer: string; shortAnswer: boolean },
+  ) => {
+    if (!current) return
+    setFeedback(result)
+    setAnswered((rows) => ({
+      ...rows,
+      [index]: { picked: saved.picked, response: saved.response, feedback: result },
+    }))
+    setLifetimeAp(result.lifetime_ap)
+    setApGained((value) => value + result.points_total)
+    if (result.newly_mastered) setMasteredCount((value) => value + 1)
+    if (result.correct) {
+      setFloatLabel(result.points_total > 0 ? `+${result.points_total} AP` : '')
+      window.clearTimeout(burstTimer.current)
+      burstTimer.current = window.setTimeout(() => setFloatLabel(null), CORRECT_BURST_MS)
+    }
+    if (!result.correct) {
+      setMisses((rows) => [
+        ...rows,
+        {
+          quizId: current.quiz_id,
+          question: current.question,
+          selected: saved.selected,
+          answer: saved.answer,
+          shortAnswer: saved.shortAnswer,
+          feedback: result.feedback ?? null,
+        },
+      ])
+    }
+  }
+
+  const submitShortAnswer = async (event: FormEvent) => {
+    event.preventDefault()
+    const text = responseDraft.trim()
+    if (!activeWorkspace || !attempt || !current || !text || feedback !== null || submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const result = await submitExamAnswer(activeWorkspace.id, attempt.id, {
+        quiz_id: current.quiz_id,
+        question: current.question,
+        options: [],
+        response: text,
+      })
+      applyExamResult(result, {
+        picked: [],
+        response: text,
+        selected: text,
+        answer: '',
+        shortAnswer: true,
+      })
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Could not submit that answer.')
     } finally {
       setSubmitting(false)
     }
@@ -196,6 +254,7 @@ export function QuizView({
     setFloatLabel(null)
     setIndex(target)
     setPicked(saved?.picked ?? [])
+    setResponseDraft(saved?.response ?? '')
     setFeedback(saved?.feedback ?? null)
   }
 
@@ -245,6 +304,7 @@ export function QuizView({
     setIndex(0)
     setAnswered({})
     setPicked([])
+    setResponseDraft('')
     setFeedback(null)
     setMisses([])
     setApGained(0)
@@ -302,7 +362,7 @@ export function QuizView({
                       }
                     }}
                   >
-                    <option value="">Select a source or class</option>
+                    <option value="">Select a source</option>
                     {subjectOptions.map((row) => (
                       <option key={`${row.kind}:${row.id}`} value={`${row.kind}:${row.id}`}>
                         {row.name} ({row.count})
@@ -338,9 +398,16 @@ export function QuizView({
                 {misses.map((miss) => (
                   <li key={miss.quizId}>
                     <p className="quiz__miss-question">{miss.question}</p>
-                    <p>
-                      You picked {miss.selected}. The answer is {miss.answer}.
-                    </p>
+                    {miss.shortAnswer ? (
+                      <>
+                        <p>You wrote {miss.selected}.</p>
+                        {miss.feedback ? <p>{miss.feedback}</p> : null}
+                      </>
+                    ) : (
+                      <p>
+                        You picked {miss.selected}. The answer is {miss.answer}.
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -381,16 +448,51 @@ export function QuizView({
                 ) : null}
                 {picture ? <AssessmentPicture visual={picture} text={current.question} /> : null}
                 <p className="quiz__question">{current.question}</p>
-                <ChoiceOptions
-                  options={current.options}
-                  multiple={multiple}
-                  picked={picked}
-                  revealed={revealed}
-                  submitting={submitting}
-                  correctOptions={answerLabels(feedback?.correct_options, feedback?.right_answer)}
-                  onPick={choose}
-                  onCheck={() => void submitChoice(picked)}
-                />
+                {shortAnswer ? (
+                  <form className="quiz__short-answer" onSubmit={(event) => void submitShortAnswer(event)}>
+                    <label className="lib__select">
+                      <span className="lib__select-label">Your answer</span>
+                      <textarea
+                        className="as-wiki__input"
+                        rows={4}
+                        value={responseDraft}
+                        disabled={revealed || submitting}
+                        onChange={(event) => setResponseDraft(event.target.value)}
+                        placeholder="Write a short answer"
+                      />
+                    </label>
+                    {feedback ? (
+                      <p className={`quiz__short-verdict${feedback.correct ? ' is-correct' : ' is-wrong'}`}>
+                        {feedback.correct ? (
+                          <>
+                            <Check size={16} /> Pass
+                          </>
+                        ) : (
+                          <>
+                            <X size={16} /> Needs work
+                          </>
+                        )}
+                      </p>
+                    ) : null}
+                    {feedback?.feedback ? <p className="quiz__explain">{feedback.feedback}</p> : null}
+                    {!revealed ? (
+                      <button type="submit" className="study__btn" disabled={submitting || !responseDraft.trim()}>
+                        <Send size={16} /> {submitting ? 'Grading…' : 'Submit answer'}
+                      </button>
+                    ) : null}
+                  </form>
+                ) : (
+                  <ChoiceOptions
+                    options={current.options}
+                    multiple={multiple}
+                    picked={picked}
+                    revealed={revealed}
+                    submitting={submitting}
+                    correctOptions={answerLabels(feedback?.correct_options, feedback?.right_answer)}
+                    onPick={choose}
+                    onCheck={() => void submitChoice(picked)}
+                  />
+                )}
                 {revealed && feedback?.explanation ? (
                   <p className="quiz__explain">
                     <Info size={15} /> {feedback.explanation}

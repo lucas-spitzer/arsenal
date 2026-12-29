@@ -149,6 +149,7 @@ class LessonResourceResponse(BaseModel):
 class LessonResponse(BaseModel):
     id: str
     workspace_id: str
+    source_id: str | None = None
     title: str
     sort_order: int = 0
     notes: str | None = None

@@ -6,7 +6,6 @@ import { useWorkspace } from '../../features/workspace/workspaceContext'
 import { useWorkspaceData } from '../../features/workspace/workspaceDataContext'
 import { emptyPool, hasPool, type AnswerPool } from '../../lib/answerPool'
 import { listQuestionProgress } from '../../lib/atlasApi'
-import { useLessons } from '../../lib/useLessons'
 import {
   questionSubjectOptions,
   questionsForSubject,
@@ -474,7 +473,6 @@ function QuestionRow({
 export function AcademyQuestions() {
   const { quizzes, sources, isLoading, error, refresh } = useWorkspaceData()
   const { activeWorkspace } = useWorkspace()
-  const { lessons } = useLessons(activeWorkspace?.id ?? null)
   const { approvedUser } = useAuth()
   const canEdit = isAdminAccess(approvedUser?.role)
   const [query, setQuery] = useState('')
@@ -508,15 +506,12 @@ export function AcademyQuestions() {
       questionSubjectOptions(quizzes, {
         sourceName: (id) => {
           const source = sources.find((item) => item.id === id)
-          return source ? sourceDisplayName(source) : 'Book'
+          return source ? sourceDisplayName(source) : 'Source'
         },
-        lessonName: (id) => lessons.find((lesson) => lesson.id === id)?.title ?? 'Class',
       }),
-    [quizzes, sources, lessons],
+    [quizzes, sources],
   )
   const selected = subjects.some((option) => option.value === subject) ? subject : 'all'
-  const bookSubjects = subjects.filter((option) => option.group === 'books')
-  const classSubjects = subjects.filter((option) => option.group === 'classes')
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -534,7 +529,7 @@ export function AcademyQuestions() {
         title="Questions"
         description={
           canEdit
-            ? 'Practice, edit, or delete questions. Filter by book or class.'
+            ? 'Practice, edit, or delete questions. Filter by source.'
             : 'Practice one question at a time.'
         }
         stats={[{ value: visible.length, label: 'questions' }]}
@@ -576,7 +571,7 @@ export function AcademyQuestions() {
             <div className="lib__empty">
               <p className="lib__empty-title">No questions yet</p>
               <p className="lib__empty-copy">
-                Questions for a book or class show up here after they are produced in Foundry.
+                Questions for a source show up here after they are produced in Foundry.
               </p>
             </div>
           ) : (
@@ -591,25 +586,12 @@ export function AcademyQuestions() {
                     value={selected}
                     onChange={(event) => setSubject(subjectKeyFromValue(event.target.value))}
                   >
-                    <option value="all">All subjects</option>
-                    {bookSubjects.length > 0 ? (
-                      <optgroup label="Books">
-                        {bookSubjects.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {classSubjects.length > 0 ? (
-                      <optgroup label="Classes">
-                        {classSubjects.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
+                    <option value="all">All sources</option>
+                    {subjects.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>

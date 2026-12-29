@@ -11,10 +11,9 @@ import {
   mergeImages,
   questionImageNames,
 } from '../../lib/questionPackImages'
-import { useLessons } from '../../lib/useLessons'
 import { ErrorBanner } from './ErrorBanner'
 
-const EVERY_CLASS = 'every-class'
+const EVERY_SOURCE = 'every-source'
 // Vercel Functions reject request bodies over 4.5 MB.
 const MAX_REQUEST_BYTES = 4.5 * 1024 * 1024
 
@@ -30,7 +29,7 @@ function sourceTitleFor(source: Parameters<typeof sourceTitle>[0] | undefined): 
   return source ? sourceTitle(source) : ''
 }
 
-/** The JSON file name without its extension, else the book or class it belongs to. */
+/** The JSON file name without its extension, else the source it belongs to. */
 function projectTitle(files: File[], homeName: string): string {
   const notes = files.find((file) => file.name.toLowerCase().endsWith('.json')) ?? files[0]
   const fromFile = notes ? notes.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() : ''
@@ -47,11 +46,12 @@ export function KnowledgeUploadForm({
   const { activeWorkspace } = useWorkspace()
   const { phase } = usePhase()
   const { sources } = useWorkspaceData()
-  const { lessons, isLoading: lessonsLoading } = useLessons(activeWorkspace?.id ?? null)
-  const readySources = sources.filter((source) => source.status === 'ready')
-  const [home, setHome] = useState<KnowledgeHome>({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
+  const documentSources = sources.filter((source) => source.source_kind !== 'structured_data')
+  const [home, setHome] = useState<KnowledgeHome>({
+    kind: 'source',
+    sourceId: documentSources[0]?.id ?? '',
+  })
   const [file, setFile] = useState<File | null>(null)
-  const [fileInputKey, setFileInputKey] = useState(0)
   const [images, setImages] = useState<File[]>([])
   const [neededImages, setNeededImages] = useState<string[]>([])
   const [imageNotice, setImageNotice] = useState<string | null>(null)
@@ -59,18 +59,15 @@ export function KnowledgeUploadForm({
   const pickedFileRef = useRef<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const isClass = home.kind === 'lesson' || home.kind === 'lessons'
-  const selectedLessonId = home.kind === 'lesson'
-    ? lessons.find((lesson) => lesson.id === home.lessonId)?.id ?? lessons[0]?.id ?? ''
+  const selectedSourceId = home.kind === 'source'
+    ? documentSources.find((source) => source.id === home.sourceId)?.id ?? documentSources[0]?.id ?? ''
     : ''
   const isJson = file !== null && file.name.toLowerCase().endsWith('.json')
   const files = file ? [file, ...(isJson ? images : [])] : []
   const status = imageStatus(isJson ? neededImages : [], isJson ? images : [])
   const totalBytes = files.reduce((sum, item) => sum + item.size, 0)
   const tooLarge = totalBytes > MAX_REQUEST_BYTES
-  const homeReady = home.kind === 'book'
-    ? home.sourceId.length > 0
-    : home.kind === 'lessons' || selectedLessonId.length > 0
+  const homeReady = home.kind === 'sources' || selectedSourceId.length > 0
   const hasContent = files.length > 0
   const ready = homeReady && hasContent && status.missing.length === 0 && !tooLarge
 
@@ -87,14 +84,6 @@ export function KnowledgeUploadForm({
       .catch(() => undefined)
   }
 
-  const clearUploads = () => {
-    pickFile(null)
-    setImages([])
-    setImageNotice(null)
-    setFileInputKey((key) => key + 1)
-    if (imageInputRef.current) imageInputRef.current.value = ''
-  }
-
   const addImages = (picked: File[]) => {
     const { files: next, dropped } = mergeImages(images, picked)
     setImages(next)
@@ -102,18 +91,16 @@ export function KnowledgeUploadForm({
     if (imageInputRef.current) imageInputRef.current.value = ''
   }
 
-  const homeName = home.kind === 'book'
-    ? sourceTitleFor(readySources.find((source) => source.id === home.sourceId))
-    : home.kind === 'lessons'
-      ? 'Classes'
-      : lessons.find((lesson) => lesson.id === selectedLessonId)?.title ?? ''
+  const homeName = home.kind === 'sources'
+    ? 'Sources'
+    : sourceTitleFor(documentSources.find((source) => source.id === selectedSourceId))
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!ready || !activeWorkspace || isSubmitting) return
-    const nextHome: KnowledgeHome = home.kind === 'lesson'
-      ? { kind: 'lesson', lessonId: selectedLessonId }
-      : home
+    const nextHome: KnowledgeHome = home.kind === 'sources'
+      ? { kind: 'sources' }
+      : { kind: 'source', sourceId: selectedSourceId }
     setIsSubmitting(true)
     onBusyChange?.(true)
     setError(null)
@@ -134,96 +121,37 @@ export function KnowledgeUploadForm({
   return (
       <form className="as-console__dialog-form" onSubmit={(event) => void handleSubmit(event)}>
         {error ? <ErrorBanner message={error} /> : null}
-        <span className="as-console__field-label" id="knowledge-home-label">
-          Belongs to
-        </span>
-        <div className="kproj-switch" role="tablist" aria-labelledby="knowledge-home-label">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={home.kind === 'book'}
-            className={home.kind === 'book' ? 'is-active' : undefined}
-            disabled={isSubmitting}
-            onClick={() => {
-              if (home.kind === 'book') return
-              setHome({ kind: 'book', sourceId: readySources[0]?.id ?? '' })
-              clearUploads()
-            }}
-          >
-            Book
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isClass}
-            className={isClass ? 'is-active' : undefined}
-            disabled={isSubmitting}
-            onClick={() => {
-              if (isClass) return
-              setHome({ kind: 'lesson', lessonId: lessons[0]?.id ?? '' })
-              clearUploads()
-            }}
-          >
-            Class
-          </button>
-        </div>
-        {home.kind === 'book' ? (
-          <>
-            <label className="as-console__field-label" htmlFor="knowledge-source">
-              Book
-            </label>
-            <select
-              id="knowledge-source"
-              className="as-console__select"
-              value={home.sourceId}
-              disabled={isSubmitting || readySources.length === 0}
-              onChange={(event) => setHome({ kind: 'book', sourceId: event.target.value })}
-            >
-              {readySources.length === 0 ? <option value="">No ingested books</option> : null}
-              {readySources.map((source) => (
-                <option key={source.id} value={source.id}>
-                  {sourceTitle(source)}
-                </option>
-              ))}
-            </select>
-            <p className="dsn-hint">The book this file belongs to.</p>
-          </>
+        <label className="as-console__field-label" htmlFor="knowledge-source">
+          Source
+        </label>
+        <select
+          id="knowledge-source"
+          className="as-console__select"
+          value={home.kind === 'sources' ? EVERY_SOURCE : selectedSourceId}
+          disabled={isSubmitting}
+          onChange={(event) => {
+            const value = event.target.value
+            setHome(value === EVERY_SOURCE ? { kind: 'sources' } : { kind: 'source', sourceId: value })
+          }}
+        >
+          <option value={EVERY_SOURCE}>Every source named in the file</option>
+          {documentSources.length === 0 ? <option value="">No sources yet</option> : null}
+          {documentSources.map((source) => (
+            <option key={source.id} value={source.id}>
+              {sourceTitle(source)}
+            </option>
+          ))}
+        </select>
+        {home.kind === 'sources' ? (
+          <p className="dsn-hint">Each question's term must be the source title.</p>
         ) : (
-          <>
-            <label className="as-console__field-label" htmlFor="knowledge-source">
-              Class
-            </label>
-            <select
-              id="knowledge-source"
-              className="as-console__select"
-              value={home.kind === 'lessons' ? EVERY_CLASS : selectedLessonId}
-              disabled={isSubmitting}
-              onChange={(event) => {
-                const value = event.target.value
-                setHome(value === EVERY_CLASS ? { kind: 'lessons' } : { kind: 'lesson', lessonId: value })
-              }}
-            >
-              <option value={EVERY_CLASS}>Every class named in the file</option>
-              {lessons.length === 0 ? (
-                <option value="">{lessonsLoading ? 'Loading classes' : 'No classes yet'}</option>
-              ) : null}
-              {lessons.map((lesson) => (
-                <option key={lesson.id} value={lesson.id}>
-                  {lesson.title}
-                </option>
-              ))}
-            </select>
-            {home.kind === 'lessons' ? (
-              <p className="dsn-hint">Each question's term must be the class title.</p>
-            ) : null}
-          </>
+          <p className="dsn-hint">The source this file belongs to.</p>
         )}
         <label className="as-console__field-label" htmlFor="knowledge-file">
           File
         </label>
         <input
           id="knowledge-file"
-          key={fileInputKey}
           className="as-wiki__input"
           type="file"
           accept=".json,.zip"

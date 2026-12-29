@@ -1047,6 +1047,8 @@ create table public.lessons (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces (id) on delete cascade,
   phase text not null default 'I',
+  -- The catalog home for this class. ELOs and lecture files stay on the lesson.
+  source_id uuid unique references public.sources (id) on delete cascade,
   title text not null,
   sort_order integer not null default 0,
   notes text,
@@ -1143,14 +1145,11 @@ on public.lesson_chunks using hnsw (embedding extensions.vector_cosine_ops);
 alter table public.discussion_threads
   add column lesson_id uuid references public.lessons (id) on delete set null;
 
--- A knowledge project belongs to one book, one class, or neither when the
--- question pack names a class on each question. Both set is forbidden.
--- Practice questions on a class are quiz rows with lesson_id set and no book.
+-- A knowledge project belongs to a source. lesson_id stays as the ELO sidecar
+-- when that source is a migrated class. A pack that names a source on each
+-- question can leave both empty.
 alter table public.knowledge_projects
   add column lesson_id uuid references public.lessons (id) on delete restrict;
-
-alter table public.knowledge_projects
-  add constraint knowledge_projects_home_check check (source_id is null or lesson_id is null);
 
 create index knowledge_projects_lesson_id_idx
 on public.knowledge_projects (lesson_id);

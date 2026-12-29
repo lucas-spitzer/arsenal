@@ -16,13 +16,13 @@ ACTIVITY_DAYS = 30
 
 
 def quiz_subject(quiz: dict[str, Any] | None) -> Subject | None:
-    """A class question belongs to its lesson; otherwise to its book."""
+    """A question belongs to its source. A leftover class row uses its lesson."""
     if not quiz:
         return None
-    if quiz.get("lesson_id"):
-        return ("lesson", str(quiz["lesson_id"]))
     if quiz.get("source_id"):
         return ("source", str(quiz["source_id"]))
+    if quiz.get("lesson_id"):
+        return ("lesson", str(quiz["lesson_id"]))
     return None
 
 

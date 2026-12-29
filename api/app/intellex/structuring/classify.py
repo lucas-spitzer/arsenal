@@ -464,7 +464,7 @@ def _is_visual_heading(
     fragmented_visual_pages: set[int | None],
 ) -> bool:
     """Return whether parser provenance contradicts a section heading."""
-    if is_standalone_visual_caption(element.text):
+    if is_figure_caption(element.text) or is_standalone_visual_caption(plain_markup(element.text)):
         return True
 
     labels = set(element.layout_labels)
@@ -625,7 +625,7 @@ def _is_orphan_title_text(element: Element) -> bool:
         return False
     if _paragraph_looks_complete(text) or _is_attribution_line(text):
         return False
-    if is_standalone_visual_caption(text):
+    if is_standalone_visual_caption(text) or _is_objectives_banner(text):
         return False
     if _is_source_note(text) or _is_page_footnote(element):
         return False
@@ -846,6 +846,34 @@ def classify(
             continue
         if el.type == "heading":
             lines = heading_lines(el.text)
+            if is_figure_caption(el.text):
+                plain = plain_markup(el.text)
+                if image_boxes.get(el.page) and current_chapter is not None:
+                    bbox = image_boxes[el.page].pop(0)
+                    _append_paragraph(
+                        chapter=current_chapter,
+                        section=current_section,
+                        md=plain,
+                        page=el.page,
+                        figure={
+                            "bbox": list(bbox) if bbox else None,
+                            "path": None,
+                            "crop_path": None,
+                        },
+                    )
+                else:
+                    note = _figure_caption_note(plain) if after_omitted_figure else None
+                    if note and current_chapter is not None:
+                        _append_paragraph(
+                            chapter=current_chapter,
+                            section=current_section,
+                            md=note,
+                            page=el.page,
+                        )
+                book.dropped_nontext["caption"] = book.dropped_nontext.get("caption", 0) + 1
+                after_omitted_visual = True
+                after_omitted_figure = False
+                continue
             if not lines or _is_pure_visual_description(el.text):
                 book.dropped_nontext["visual_heading"] = (
                     book.dropped_nontext.get("visual_heading", 0) + 1
@@ -942,6 +970,13 @@ def classify(
                     book.dropped_nontext.get("footnote", 0) + 1
                 )
                 # Page notes sit between halves of a sentence; keep continuity.
+                continue
+            if _is_objectives_banner(el.text):
+                book.dropped_nontext["label"] = book.dropped_nontext.get("label", 0) + 1
+                previous_body_element = None
+                previous_paragraph = None
+                after_omitted_visual = False
+                after_omitted_figure = False
                 continue
             md = el.md or el.text
             if _is_pure_visual_description(el.text) or _is_pure_visual_description(md):

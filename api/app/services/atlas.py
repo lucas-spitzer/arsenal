@@ -243,7 +243,16 @@ class AtlasService:
                     lesson = next((row for row in lesson_rows if str(row["id"]) == subject_id), None)
                     if not lesson:
                         raise AtlasError("That class is not in this workspace.", status_code=404)
-                    subject_name = str(lesson.get("title") or "Class")
+                    linked = str(lesson.get("source_id") or "").strip()
+                    if linked:
+                        source = next((row for row in sources if str(row["id"]) == linked), None)
+                        if not source:
+                            raise AtlasError("That source is not in this workspace.", status_code=404)
+                        subject_kind = "source"
+                        subject_id = linked
+                        subject_name = source_label(source)
+                    else:
+                        subject_name = str(lesson.get("title") or "Class")
                 questions, snapshot = assemble_subject_exam(
                     quizzes,
                     subject_kind=subject_kind,
@@ -810,6 +819,15 @@ class AtlasService:
         if not quiz:
             raise AtlasError("That question is not in this workspace.", status_code=404)
         kind = str(quiz.get("subtype") or quiz.get("question_type") or "")
+        if kind == "short_answer":
+            return await self._grade_exam_short_answer(
+                user=user,
+                workspace_id=workspace_id,
+                attempt=attempt,
+                quiz=quiz,
+                payload=payload,
+                loaded=loaded,
+            )
         try:
             if kind == "multiple_select":
                 selected_indices = list(payload.selected_indices or [])
@@ -850,6 +868,54 @@ class AtlasService:
             correct=correct,
             right_answer=right,
             correct_options=correct_options,
+            loaded=loaded,
+        )
+
+    async def _grade_exam_short_answer(
+        self,
+        *,
+        user: CurrentUser,
+        workspace_id: str,
+        attempt: dict[str, Any],
+        quiz: dict[str, Any],
+        payload: AnswerSubmitRequest,
+        loaded: _Loaded | None,
+    ) -> AnswerSubmitResponse:
+        response = (payload.response or "").strip()
+        if not response:
+            raise AtlasError("Write a short answer.")
+        criteria = [
+            str(item).strip()
+            for item in (quiz.get("evaluation_criteria") or [])
+            if str(item).strip()
+        ]
+        if not criteria:
+            raise AtlasError("That short answer has no grading criteria.")
+        try:
+            grade = await asyncio.to_thread(
+                grade_short_answer,
+                question=payload.question,
+                criteria=criteria,
+                explanation=str(quiz.get("explanation") or "") or None,
+                learner_answer=response,
+                client=OpenAIClient(),
+                model=DEFAULT_OPENAI_MODEL,
+            )
+        except Exception as exc:
+            raise AtlasError("Could not grade that answer. Try again.") from exc
+        return await self._record_graded_answer(
+            user=user,
+            workspace_id=workspace_id,
+            attempt=attempt,
+            quiz=quiz,
+            quiz_id=payload.quiz_id,
+            question=payload.question,
+            options=[],
+            selected_index=None,
+            response=response,
+            feedback=grade.feedback or None,
+            correct=grade.passed,
+            right_answer="",
             loaded=loaded,
         )
 

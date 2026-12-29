@@ -24,29 +24,27 @@ describe('questionsForHome', () => {
     quiz({ id: 'other', source_id: 'src-2', question: 'Other book' }),
   ]
 
-  it('keeps a book tile to that book and drops class and wiki-term questions', () => {
-    expect(questionsForHome(rows, 'src-1', null).map((row) => row.id)).toEqual(['book'])
+  it('keeps a source tile to that source and drops wiki-term questions', () => {
+    expect(questionsForHome(rows, 'src-1', null).map((row) => row.id)).toEqual(['book', 'class'])
   })
 
-  it('keeps a class tile to that class', () => {
-    expect(questionsForHome(rows, null, 'les-1').map((row) => row.id)).toEqual(['class'])
+  it('keeps a leftover class tile when the question has no source', () => {
+    const leftover = quiz({ id: 'old', lesson_id: 'les-1', source_id: null, question: 'Old class' })
+    expect(questionsForHome([...rows, leftover], null, 'les-1').map((row) => row.id)).toEqual(['old'])
   })
 
-  it('filters the table by the selected book or class', () => {
-    expect(questionsForSubject(rows, 'source:src-1').map((row) => row.id)).toEqual(['book'])
-    expect(questionsForSubject(rows, 'lesson:les-1').map((row) => row.id)).toEqual(['class'])
+  it('filters the table by the selected source', () => {
+    expect(questionsForSubject(rows, 'source:src-1').map((row) => row.id)).toEqual(['book', 'class'])
     expect(questionsForSubject(rows, 'all').map((row) => row.id)).toEqual(['book', 'class', 'other'])
   })
 
-  it('lists books and classes that have questions', () => {
+  it('lists sources that have questions', () => {
     const options = questionSubjectOptions(rows, {
       sourceName: (id) => (id === 'src-1' ? 'Warfighting' : 'Tactics'),
-      lessonName: () => 'Offense',
     })
     expect(options).toEqual([
-      { value: 'source:src-2', label: 'Tactics', group: 'books' },
-      { value: 'source:src-1', label: 'Warfighting', group: 'books' },
-      { value: 'lesson:les-1', label: 'Offense', group: 'classes' },
+      { value: 'source:src-2', label: 'Tactics' },
+      { value: 'source:src-1', label: 'Warfighting' },
     ])
   })
 })

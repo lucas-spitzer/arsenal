@@ -7,9 +7,11 @@ removal half of the old prepare-document step.
 
 A division is a chapter or part label: bare ("Chapter 1", "CHAPTER ONE",
 "Part II") or with a title on the same line ("Chapter 1: The Nature of War").
-When a label repeats, the earlier cluster is the table of contents and the
-body starts at the copy that is followed by prose. Documents with no division
-labels still trim known front and back matter instead of failing the stage.
+When a label repeats, the earlier cluster is the table of contents only if
+those markers sit together without chapter prose. A later repeat after real
+chapters is back matter, such as answers to review questions. Documents with
+no division labels still trim known front and back matter instead of failing
+the stage.
 
 Boundary detection is heuristic; the slicing is deterministic. `auto_boundaries`
 proposes [start, end); the executor records the proposal and the trim so a human
@@ -180,15 +182,41 @@ def _has_body_text(
     following_marker: Element | None,
 ) -> bool:
     """True when prose sits between this division and the next one."""
+    return _body_chars_between(elements, marker, following_marker) > 0
+
+
+# Contents entries are titles, not chapters. Real chapters carry far more prose
+# than a contents blurb between one division marker and the next.
+_MIN_CHAPTER_BODY_CHARS = 200
+
+
+def _body_chars_between(
+    elements: list[Element],
+    marker: Element,
+    following_marker: Element | None,
+) -> int:
     end_index = following_marker.index if following_marker is not None else None
+    total = 0
     for element in elements:
         if element.index <= marker.index:
             continue
         if end_index is not None and element.index >= end_index:
             break
-        if element.type == "text" and (element.text or "").strip():
-            return True
-    return False
+        if element.type == "text":
+            total += len((element.text or "").strip())
+    return total
+
+
+def _looks_like_contents_cluster(elements: list[Element], markers: list[Element]) -> bool:
+    """True when repeated chapter labels are packed together like a contents list."""
+    if len(markers) < 2:
+        return False
+    packed = 0
+    pairs = len(markers) - 1
+    for index, marker in enumerate(markers[:-1]):
+        if _body_chars_between(elements, marker, markers[index + 1]) < _MIN_CHAPTER_BODY_CHARS:
+            packed += 1
+    return packed > pairs / 2
 
 
 def _first_with_body(elements: list[Element], markers: list[Element]) -> Element | None:
@@ -212,14 +240,15 @@ def _first_repeat_index(markers: list[Element]) -> int | None:
 def _body_division(elements: list[Element], markers: list[Element]) -> Element | None:
     """Pick the division that opens the body, skipping a contents cluster.
 
-    A repeated label means the first cluster is the table of contents. Prefer
-    the later copy when it is followed by prose. Otherwise take the first
-    division that has prose before the next division.
+    A repeated label is a contents cluster only when the first copies have no
+    chapter prose between them. A later repeat after real chapters is back
+    matter. Otherwise take the first division that has prose before the next
+    division.
     """
     if not markers:
         return None
     repeat_at = _first_repeat_index(markers)
-    if repeat_at is not None:
+    if repeat_at is not None and _looks_like_contents_cluster(elements, markers[:repeat_at]):
         repeated = _first_with_body(elements, markers[repeat_at:])
         if repeated is not None:
             return repeated
@@ -286,12 +315,21 @@ def auto_boundaries(
 
     start_i = body_marker.index
     body_markers = [marker for marker in markers if marker.index >= start_i]
-    last_marker = body_markers[-1]
+    repeat_in_body = _first_repeat_index(body_markers)
+    if repeat_in_body is not None:
+        last_marker = body_markers[repeat_in_body - 1]
+        repeated_back_matter = body_markers[repeat_in_body]
+        body_markers = body_markers[:repeat_in_body]
+    else:
+        last_marker = body_markers[-1]
+        repeated_back_matter = None
     titles = _chapter_titles(elements, body_markers, chapter_re)
 
     end_i: int | None = None
     reason_end = "no back matter detected; kept to end of document"
     for heading in _scan_headings_after(elements, last_marker, chapter_re):
+        if repeated_back_matter is not None and heading.index >= repeated_back_matter.index:
+            break
         if _BACK_MATTER_LABELS.match(heading.text or ""):
             end_i = heading.index
             reason_end = f"back-matter label {heading.text!r} at element {heading.index} (p{heading.page})"
@@ -303,6 +341,12 @@ def auto_boundaries(
                 f"(p{heading.page}); start of endnotes-by-chapter"
             )
             break
+    if end_i is None and repeated_back_matter is not None:
+        end_i = repeated_back_matter.index
+        reason_end = (
+            f"repeated chapter marker {repeated_back_matter.text!r} at element "
+            f"{repeated_back_matter.index} (p{repeated_back_matter.page}); start of back matter"
+        )
 
     start_reason = (
         f"first bare chapter marker {body_marker.text!r} at element {start_i} "

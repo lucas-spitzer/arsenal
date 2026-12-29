@@ -37,7 +37,7 @@ The place the platoon studies the library.
 _Avoid_: LMS, classroom, portal
 
 **Library**:
-The platoon's shared catalog of books, wiki entries, artifacts, and assessments.
+The platoon's shared catalog of sources, wiki entries, artifacts, and assessments.
 _Avoid_: workspace, course, private notebook
 
 **Phase**:

@@ -102,6 +102,25 @@ def _resource(**overrides: Any) -> dict[str, Any]:
     return row
 
 
+class FakeSourceRepo:
+    def __init__(self) -> None:
+        self.created: list[dict[str, Any]] = []
+        self.deleted: list[str] = []
+
+    async def list_slugs_for_workspace(self, workspace_id: str) -> set[str]:
+        del workspace_id
+        return {str(row["slug"]) for row in self.created}
+
+    async def create(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.created.append(payload)
+        return payload
+
+    async def delete(self, source_id: str, workspace_id: str, owner_id: str) -> dict[str, Any] | None:
+        del workspace_id, owner_id
+        self.deleted.append(source_id)
+        return {"id": source_id}
+
+
 class FakeLessonRepo:
     def __init__(
         self,
@@ -276,26 +295,39 @@ def test_write_routes_require_admin() -> None:
 
 def test_create_lesson_saves_objectives_and_queues_index() -> None:
     repo = FakeLessonRepo()
+    sources = FakeSourceRepo()
     queue = FakeQueue()
     payload = LessonCreate(
         title="  Cardinal Virtues ",
         objectives=[{"text": "Define the four cardinal virtues.", "code": " MCS-VALU-1002m "}],  # type: ignore[list-item]
     )
 
-    result = asyncio.run(create_lesson(payload, _workspace(), _user(), repo, queue, phase=None))  # type: ignore[arg-type]
+    result = asyncio.run(create_lesson(payload, _workspace(), _user(), repo, sources, queue, phase=None))  # type: ignore[arg-type]
 
     assert result.title == "Cardinal Virtues"
     assert result.sort_order == 1
+    assert result.source_id == sources.created[0]["id"]
+    assert sources.created[0]["status"] == "awaiting_file"
     assert [o.code for o in result.objectives] == ["MCS-VALU-1002m"]
     assert queue.objective_lessons == [result.id]
 
 
 def test_create_lesson_duplicate_title_409() -> None:
+    sources = FakeSourceRepo()
     with pytest.raises(HTTPException) as exc:
         asyncio.run(
-            create_lesson(LessonCreate(title="Decision Making"), _workspace(), _user(), FakeLessonRepo(duplicate_title=True), FakeQueue(), phase=None)  # type: ignore[arg-type]
+            create_lesson(
+                LessonCreate(title="Decision Making"),
+                _workspace(),
+                _user(),
+                FakeLessonRepo(duplicate_title=True),
+                sources,
+                FakeQueue(),
+                phase=None,
+            )  # type: ignore[arg-type]
         )
     assert exc.value.status_code == 409
+    assert sources.deleted == [sources.created[0]["id"]]
 
 
 def test_replace_objectives_renumbers_and_requeues() -> None:

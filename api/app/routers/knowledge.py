@@ -14,6 +14,7 @@ from app.dependencies.services import (
     get_workspace_repository,
 )
 from app.dependencies.workspace import require_workspace
+from app.knowledge.source_links import source_display_name
 from app.knowledge.uploads import KnowledgeUploadError, UploadedPart, resolve_knowledge_upload
 from app.knowledge.visuals import VisualError
 from app.models.auth import CurrentUser
@@ -106,7 +107,7 @@ async def create_knowledge_project(
     if span_classes and (source_id.strip() or lesson_id.strip()):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A pack that names its classes does not also pick one book or class.",
+            detail="A pack that names its sources does not also pick one source.",
         )
     if source_id.strip():
         source = await sources.get_for_workspace(source_id.strip(), workspace.id, user.id)
@@ -116,11 +117,18 @@ async def create_knowledge_project(
         lesson = await lessons.get(lesson_id.strip(), workspace.id)
         if not lesson:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Class not found.")
+        linked = str(lesson.get("source_id") or "").strip()
+        if linked and source is None:
+            source = await sources.get_for_workspace(linked, workspace.id, user.id)
+            lesson = None
+    source_catalog = await sources.list_for_workspace(workspace.id, user.id)
     class_catalog = None
     if span_classes:
-        rows = await lessons.list_with_children(workspace.id, phase=phase)
-        class_catalog = [{"id": row["id"], "title": row["title"]} for row in rows]
-    source_catalog = await sources.list_for_workspace(workspace.id, user.id)
+        class_catalog = [
+            {"id": row["id"], "title": source_display_name(row)}
+            for row in source_catalog
+            if str(row.get("source_kind") or "document") == "document"
+        ]
     owner_workspace = await workspaces.get_for_owner(workspace.id, user.id)
     if not owner_workspace:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace not found.")

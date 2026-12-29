@@ -1137,15 +1137,16 @@ def test_many_class_pack_files_each_question_on_its_class() -> None:
     assert projects.created is not None
     assert projects.created["source_id"] is None
     assert projects.created["lesson_id"] is None
-    assert [quiz["lesson_id"] for quiz in projects.quizzes] == ["lesson-land", "lesson-plan"]
+    assert [quiz["source_id"] for quiz in projects.quizzes] == ["lesson-land", "lesson-plan"]
+    assert [quiz["lesson_id"] for quiz in projects.quizzes] == [None, None]
     assert projects.quizzes[0]["citations"] == []
-    assert projects.quizzes[0]["origin"]["source"] == "lesson_practice"
+    assert projects.quizzes[0]["origin"]["source"] == "book_practice"
 
 
 def test_many_class_pack_rejects_an_unknown_class_before_insert() -> None:
     service, projects, _wiki = _question_pack_service()
 
-    with pytest.raises(KnowledgeProjectError, match="No class named SAPR Policy"):
+    with pytest.raises(KnowledgeProjectError, match="No source named SAPR Policy"):
         asyncio.run(service.create(
             workspace_id="ws-1",
             owner_id="user-1",
@@ -1316,7 +1317,7 @@ def test_pasted_notes_are_refused_for_a_book_and_a_class() -> None:
 def test_many_class_pack_rejects_wiki_entries() -> None:
     service, projects, _wiki = _question_pack_service()
 
-    with pytest.raises(KnowledgeProjectError, match="book"):
+    with pytest.raises(KnowledgeProjectError, match="source"):
         asyncio.run(service.create(
             workspace_id="ws-1",
             owner_id="user-1",
@@ -1720,3 +1721,44 @@ def test_omitted_source_keeps_the_upload_home() -> None:
     assert "source_id" not in wiki.inserted[0]["origin"]
     assert projects.quizzes[0]["source_id"] == "book-1"
     assert projects.flashcards[0]["source_id"] == "book-1"
+
+
+def test_json_can_land_on_a_source_waiting_for_a_file() -> None:
+    service, projects, wiki = _question_pack_service()
+    content = json.dumps(
+        {
+            "terms": [
+                {"term": "Friction", "definition": "Resistance that slows action."},
+            ],
+            "questions": [
+                {
+                    "question": "What resists action?",
+                    "correct": ["Friction"],
+                    "distractors": ["Tempo"],
+                },
+            ],
+        },
+    ).encode()
+
+    asyncio.run(service.create(
+        workspace_id="ws-1",
+        owner_id="user-1",
+        workspace_slug="acme",
+        title="Exam objectives",
+        source={
+            "id": "src-objectives",
+            "slug": "official-exam-objectives",
+            "status": "awaiting_file",
+            "source_kind": "document",
+        },
+        raw_notes="",
+        filename="objectives.json",
+        content_type="application/json",
+        content=content,
+        storage=_Storage(),
+    ))
+
+    assert projects.created is not None
+    assert projects.created["source_id"] == "src-objectives"
+    assert wiki.inserted[0]["evidence"] == [{"source_id": "src-objectives"}]
+    assert projects.quizzes[0]["source_id"] == "src-objectives"

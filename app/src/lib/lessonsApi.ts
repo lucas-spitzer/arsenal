@@ -35,6 +35,7 @@ export interface LessonResource {
 export interface Lesson {
   id: string
   workspace_id: string
+  source_id?: string | null
   title: string
   sort_order: number
   notes: string | null

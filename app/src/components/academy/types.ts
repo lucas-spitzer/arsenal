@@ -43,22 +43,22 @@ export type AcademyScope = {
 
 export const emptyAcademyScope: AcademyScope = { sourceId: null, targetId: null, projectId: null, threadId: null }
 
-/** Library question tile. Every role opens the question table for that book or class. */
+/** Library question tile. Every role opens the question table for that source. */
 export function questionTileOpen(item: {
   sourceId: string | null
   lessonId?: string | null
 }): { page: 'questions'; sourceId: string | null; lessonId: string | null } {
-  return { page: 'questions', sourceId: item.sourceId, lessonId: item.lessonId ?? null }
+  return { page: 'questions', sourceId: item.sourceId, lessonId: item.sourceId ? null : (item.lessonId ?? null) }
 }
 
-/** Quiz launch state from a scope: a class or book opens Subject Exam on it. */
+/** Quiz launch state from a scope: a source opens Subject Exam on it. */
 export function quizLaunchFromScope(scope: Pick<AcademyScope, 'sourceId' | 'lessonId'>): {
   mode: 'full_practice' | 'subject'
   subjectKind: 'source' | 'lesson'
   subjectId: string
 } {
-  if (scope.lessonId) return { mode: 'subject', subjectKind: 'lesson', subjectId: scope.lessonId }
   if (scope.sourceId) return { mode: 'subject', subjectKind: 'source', subjectId: scope.sourceId }
+  if (scope.lessonId) return { mode: 'subject', subjectKind: 'lesson', subjectId: scope.lessonId }
   return { mode: 'full_practice', subjectKind: 'source', subjectId: '' }
 }
 

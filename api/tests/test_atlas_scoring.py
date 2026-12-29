@@ -221,6 +221,28 @@ def test_full_practice_draws_ten_five_fifteen_from_classes() -> None:
         assert _count(ids, prefix) == 0
 
 
+def test_full_practice_reads_class_questions_from_the_linked_source() -> None:
+    lessons = [
+        {"id": "les-nav", "title": "Land Navigation", "source_id": "src-nav"},
+        {"id": "les-uni", "title": "Uniforms, Customs, and Courtesies", "source_id": "src-uni"},
+        {"id": "les-tccc", "title": "Tactical Combat Casualty Care", "source_id": "src-tccc"},
+        {"id": "les-comm", "title": "Communications Equipment", "source_id": "src-comm"},
+        {"id": "les-empty", "title": "Cardinal Virtues", "source_id": "src-empty"},
+    ]
+    quizzes = [
+        *[_quiz(f"wf-{i}", source_id="src-wf") for i in range(35)],
+        *[_quiz(f"nav-{i}", source_id="src-nav") for i in range(20)],
+        *[_quiz(f"uni-{i}", source_id="src-uni") for i in range(12)],
+        *[_quiz(f"tccc-{i}", source_id="src-tccc") for i in range(2)],
+        *[_quiz(f"comm-{i}", source_id="src-comm") for i in range(1)],
+    ]
+    shown, snapshot = assemble_full_practice(quizzes, FULL_SOURCES, lessons, rng=random.Random(7))
+    ids = [row["quiz_id"] for row in shown]
+    assert snapshot["land_nav_lesson_id"] == "les-nav"
+    assert _count(ids, "nav-") == 5
+    assert _count(ids, "uni-") + _count(ids, "tccc-") + _count(ids, "comm-") == 15
+
+
 def test_full_practice_ignores_other_mcdp_1_publications() -> None:
     sources = [
         {"id": "src-1-4", "filename": "MCDP 1-4.pdf", "source_metadata": {}},
@@ -271,20 +293,89 @@ def test_eligible_quizzes_skip_empty_stems() -> None:
     assert [row["id"] for row in rows] == ["ok"]
 
 
-def test_eligible_quizzes_skip_short_answers() -> None:
+def _short(quiz_id: str, *, source_id: str | None = None, lesson_id: str | None = None, criteria: list[str] | None = None) -> dict:
+    return {
+        "id": quiz_id,
+        "source_id": source_id,
+        "lesson_id": lesson_id,
+        "question": f"Explain {quiz_id}.",
+        "question_type": "short_answer",
+        "subtype": "short_answer",
+        "options": [],
+        "correct_answer": "",
+        "answer_pool": {},
+        "evaluation_criteria": ["Names the force that resists action"] if criteria is None else criteria,
+    }
+
+
+def test_eligible_quizzes_keep_gradable_short_answers() -> None:
     rows = eligible_quizzes(
         [
             _quiz("ok", source_id="src"),
-            {
-                "id": "short",
-                "question": "What is friction?",
-                "question_type": "short_answer",
-                "subtype": "short_answer",
-                "options": [],
-                "correct_answer": "",
-                "answer_pool": {},
-                "evaluation_criteria": ["Names the force that resists action"],
-            },
+            _short("short", source_id="src"),
+            _short("blank", source_id="src", criteria=[]),
         ]
     )
-    assert [row["id"] for row in rows] == ["ok"]
+    assert [row["id"] for row in rows] == ["ok", "short"]
+
+
+def test_subject_exam_draws_two_short_answers_when_present() -> None:
+    quizzes = [
+        *[_quiz(f"q-{index}", source_id="src-1") for index in range(12)],
+        *[_short(f"sa-{index}", source_id="src-1") for index in range(3)],
+    ]
+    shown, snapshot = assemble_subject_exam(
+        quizzes,
+        subject_kind="source",
+        subject_id="src-1",
+        subject_name="Demo",
+        rng=random.Random(3),
+    )
+    shorts = [row for row in shown if row["subtype"] == "short_answer"]
+    assert len(shown) == 10
+    assert len(shorts) == 2
+    assert snapshot["short_answer_count"] == 2
+    assert all(row["options"] == [] for row in shorts)
+
+
+def test_subject_exam_fills_with_choice_when_no_short_answers() -> None:
+    quizzes = [_quiz(f"q-{index}", source_id="src-1") for index in range(12)]
+    shown, snapshot = assemble_subject_exam(
+        quizzes,
+        subject_kind="source",
+        subject_id="src-1",
+        subject_name="Demo",
+        rng=random.Random(4),
+    )
+    assert len(shown) == 10
+    assert snapshot["short_answer_count"] == 0
+    assert all(row["subtype"] != "short_answer" for row in shown)
+
+
+def test_full_practice_draws_five_short_answers_and_reduces_other() -> None:
+    quizzes = [
+        *_full_quizzes(),
+        *[_short(f"sa-{index}", lesson_id="les-uni") for index in range(6)],
+    ]
+    shown, snapshot = assemble_full_practice(quizzes, FULL_SOURCES, FULL_LESSONS, rng=random.Random(7))
+    ids = [row["quiz_id"] for row in shown]
+    shorts = [row for row in shown if row["subtype"] == "short_answer"]
+    assert len(ids) == 30
+    assert len(shorts) == 5
+    assert snapshot["short_answer_count"] == 5
+    assert snapshot["quotas"] == {"warfighting": 10, "land_navigation": 5, "other": 10}
+    assert _count(ids, "wf-") == 10
+    assert _count(ids, "nav-") == 5
+
+
+def test_full_practice_uses_available_short_answers_when_scarce() -> None:
+    quizzes = [
+        *_full_quizzes(),
+        *[_short(f"sa-{index}", lesson_id="les-uni") for index in range(2)],
+    ]
+    shown, snapshot = assemble_full_practice(quizzes, FULL_SOURCES, FULL_LESSONS, rng=random.Random(8))
+    shorts = [row for row in shown if row["subtype"] == "short_answer"]
+    assert len(shown) == 30
+    assert len(shorts) == 2
+    assert snapshot["short_answer_count"] == 2
+    assert snapshot["quotas"]["other"] == 13

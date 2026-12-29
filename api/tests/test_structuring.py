@@ -227,6 +227,71 @@ def test_auto_boundaries_starts_after_contents_cluster_of_chapter_kickers() -> N
     ]
 
 
+def test_auto_boundaries_keeps_chapters_when_answers_repeat_chapter_labels() -> None:
+    pages = [
+        _page(1, [
+            _item("heading", "# Chapter 1", value="Chapter 1", level=1),
+            _item("heading", "# Today's Security Professional", value="Today's Security Professional", level=1),
+            _item(
+                "text",
+                "Security professionals protect the organization and the people who depend on it. "
+                "They set policy, watch for attacks, and recover systems after an incident. "
+                "The rest of the chapter explains objectives, controls, and the exam topics that follow.",
+                value=(
+                    "Security professionals protect the organization and the people who depend on it. "
+                    "They set policy, watch for attacks, and recover systems after an incident. "
+                    "The rest of the chapter explains objectives, controls, and the exam topics that follow."
+                ),
+            ),
+        ]),
+        _page(25, [
+            _item("heading", "# Chapter 2", value="Chapter 2", level=1),
+            _item("heading", "# Cybersecurity Threat Landscape", value="Cybersecurity Threat Landscape", level=1),
+            _item(
+                "text",
+                "Threat actors pursue access, disruption, and theft across the enterprise. "
+                "The chapter classifies those actors and the paths they use to get in. "
+                "It also separates opportunistic crime from organized and nation-state campaigns.",
+                value=(
+                    "Threat actors pursue access, disruption, and theft across the enterprise. "
+                    "The chapter classifies those actors and the paths they use to get in. "
+                    "It also separates opportunistic crime from organized and nation-state campaigns."
+                ),
+            ),
+        ]),
+        _page(717, [
+            _item("heading", "# Appendix", value="Appendix", level=1),
+            _item("heading", "# Answers to Review Questions", value="Answers to Review Questions", level=1),
+            _item(
+                "heading",
+                "# Chapter 1: Today's Security Professional",
+                value="Chapter 1: Today's Security Professional",
+                level=1,
+            ),
+            _item("text", "1. D. Managerial controls.", value="1. D. Managerial controls."),
+            _item(
+                "heading",
+                "# Chapter 2: Cybersecurity Threat Landscape",
+                value="Chapter 2: Cybersecurity Threat Landscape",
+                level=1,
+            ),
+            _item("text", "1. B. Threat actors.", value="1. B. Threat actors."),
+            _item("heading", "# Index", value="Index", level=1),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    start, end, reasons = auto_boundaries(elements)
+    book = classify(trim(elements, start_index=start, end_index=end))
+
+    assert next(element for element in elements if element.index == start).text == "Chapter 1"
+    assert next(element for element in elements if element.index == end).text == "Appendix"
+    assert "contents cluster" not in reasons["start"]
+    assert [chapter.title for chapter in book.chapters] == [
+        "Chapter 1 Today's Security Professional",
+        "Chapter 2 Cybersecurity Threat Landscape",
+    ]
+
+
 def test_auto_boundaries_treats_same_line_chapter_title_as_division() -> None:
     pages = [
         _page(3, [
@@ -1521,6 +1586,34 @@ def test_validate_rejects_a_changed_chapter_number() -> None:
         validate_against_pdf(book, pdf)
 
 
+def test_validate_keeps_titles_on_image_pages_when_other_pages_have_text() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="Chapter 2 Cybersecurity Threat Landscape",
+            page=1,
+            intro=[Paragraph(md="Threat actors probe exposed services.", page=1)] * 3,
+            sections=[Section(title="Threat Actors", page=2, body=[])],
+        ),
+        Chapter(
+            title="Chapter 4 Social Engineering and Password Attacks",
+            page=3,
+            intro=[Paragraph(md="Social engineers exploit trust and urgency.", page=3)] * 3,
+        ),
+    ])
+    pdf = _pdf_with_pages([
+        "",
+        "",
+        "Chapter 4 Social Engineering and Password Attacks",
+    ])
+
+    report = validate_against_pdf(book, pdf)
+
+    assert report["valid"] is True
+    assert report["checked"]["text_layer"] is True
+    assert any("Chapter 2 Cybersecurity Threat Landscape" in warning for warning in report["warnings"])
+    assert any("Threat Actors" in warning for warning in report["warnings"])
+
+
 def test_validate_accepts_a_scan_with_no_text_layer() -> None:
     book = Book(chapters=[
         Chapter(
@@ -1551,6 +1644,53 @@ def test_validate_still_rejects_front_matter_on_a_scan() -> None:
 
     with pytest.raises(StructureValidationError, match="Front/back-matter heading leaked"):
         validate_against_pdf(book, _pdf_with_pages([""]))
+
+
+def test_validate_allows_a_section_that_starts_with_references() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="Chapter 4 Social Engineering and Password Attacks",
+            page=1,
+            intro=[Paragraph(md="Social engineers exploit trust.", page=1)] * 3,
+            sections=[
+                Section(
+                    title="References to Advisories, Solutions, and Tools",
+                    page=1,
+                    body=[],
+                ),
+            ],
+        ),
+    ])
+    pdf = _pdf_with_pages([
+        "Chapter 4 Social Engineering and Password Attacks\n"
+        "References to Advisories, Solutions, and Tools",
+    ])
+
+    report = validate_against_pdf(book, pdf)
+
+    assert report["valid"] is True
+
+
+def test_validate_matches_a_heading_when_the_parenthetical_acronym_was_misread() -> None:
+    book = Book(chapters=[
+        Chapter(
+            title="Chapter 10 Cloud and Virtualization Security",
+            page=1,
+            intro=[Paragraph(md="Cloud providers rent compute and storage.", page=1)] * 3,
+            sections=[
+                Section(title="Infrastructure as a Service (IaaS)", page=1, body=[]),
+            ],
+        ),
+    ])
+    pdf = _pdf_with_pages([
+        "Chapter 10 Cloud and Virtualization Security\n"
+        "Infrastructure as a Service (laas)",
+    ])
+
+    report = validate_against_pdf(book, pdf)
+
+    assert report["valid"] is True
+    assert book.chapters[0].sections[0].title == "Infrastructure as a Service (IaaS)"
 
 
 def test_validate_still_raises_for_unsupported_section_title() -> None:
@@ -1870,6 +2010,64 @@ def test_objectives_banner_is_not_a_header_and_lists_stay_body() -> None:
         "Security professionals play a crucial role.",
     ]
     assert book.dropped_nontext.get("label") == 1
+
+
+def test_objectives_banner_emitted_as_text_is_not_joined_to_the_chapter_title() -> None:
+    pages = [
+        _page(1, [
+            _item("heading", "# Chapter 3", value="Chapter 3", level=1),
+            _item("heading", "# Malicious Code", value="Malicious Code", level=1),
+            _item(
+                "text",
+                "THE COMPTIA SECURITY+ EXAM OBJECTIVES COVERED IN THIS CHAPTER INCLUDE:",
+                value="THE COMPTIA SECURITY+ EXAM OBJECTIVES COVERED IN THIS CHAPTER INCLUDE:",
+            ),
+            _item(
+                "text",
+                "Malware comes in many forms, from ransomware to rootkits.",
+                value="Malware comes in many forms, from ransomware to rootkits.",
+            ),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    book = classify(elements)
+
+    assert book.chapters[0].title == "Chapter 3 Malicious Code"
+    assert [paragraph.md for paragraph in book.chapters[0].intro] == [
+        "Malware comes in many forms, from ransomware to rootkits.",
+    ]
+
+
+def test_figure_caption_heading_is_a_figure_slot_not_a_section() -> None:
+    pages = [
+        _page(1, [
+            _item("heading", "# Chapter 4", value="Chapter 4", level=1),
+            _item("heading", "# Password Attacks", value="Password Attacks", level=1),
+            _item(
+                "text",
+                "drawing: Terminal window showing a password cracker",
+                value="drawing: Terminal window showing a password cracker",
+                bbox=[{"x": 40, "y": 80, "w": 400, "h": 220, "label": "image"}],
+            ),
+            _item(
+                "heading",
+                "# <u>FIGURE 4.2</u> John the Ripper",
+                value="<u>FIGURE 4.2</u> John the Ripper",
+                level=1,
+            ),
+            _item(
+                "text",
+                "Learning how to use tools like John the Ripper helps you understand password cracking.",
+                value="Learning how to use tools like John the Ripper helps you understand password cracking.",
+            ),
+        ]),
+    ]
+    elements, _ = normalize_structured_pages(pages)
+    book = classify(elements, pdf_pages=[""])
+
+    assert book.chapters[0].sections == []
+    slots = [paragraph for paragraph in book.chapters[0].intro if paragraph.figure]
+    assert [paragraph.md for paragraph in slots] == ["FIGURE 4.2 John the Ripper"]
 
 
 def test_exam_essentials_sentence_stays_body_text() -> None:

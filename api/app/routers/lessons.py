@@ -1,8 +1,7 @@
 """Academy ELO tab: TBS classes, their ELOs, and downloadable materials.
 
-Separate from Knowledge runs: no `sources` rows, no production runs, no
-wiki_entries. Files go to the lessons bucket and are indexed for Discussions
-into lesson_chunks by the worker.
+Each class is the ELO sidecar of one source. Files go to the lessons bucket
+and are indexed for Discussions into lesson_chunks by the worker.
 """
 
 import logging
@@ -17,6 +16,7 @@ from app.phase import Phase, with_phase
 from app.dependencies.services import (
     get_lesson_index_queue,
     get_lesson_repository,
+    get_source_repository,
     get_supabase_storage_client,
 )
 from app.dependencies.workspace import require_workspace
@@ -35,6 +35,7 @@ from app.models.lesson import (
 )
 from app.models.workspace import WorkspaceResponse
 from app.repositories.lessons import LessonRepository
+from app.repositories.sources import SourceRepository
 from app.services.lesson_files import (
     LessonFileValidationError,
     lesson_storage_path,
@@ -42,6 +43,8 @@ from app.services.lesson_files import (
     validate_lesson_file,
 )
 from app.services.lesson_index_queue import LessonIndexQueue
+from app.services.lesson_source import create_source_for_lesson
+from app.services.source_reference import ReferenceSourceError
 from app.services.supabase_rest import SupabaseRestError
 from app.services.supabase_storage import SupabaseStorageClient
 
@@ -101,6 +104,7 @@ async def create_lesson(
     workspace: Annotated[WorkspaceResponse, Depends(require_workspace)],
     user: Annotated[CurrentUser, Depends(require_admin)],
     lessons: Annotated[LessonRepository, Depends(get_lesson_repository)],
+    sources: Annotated[SourceRepository, Depends(get_source_repository)],
     index_queue: Annotated[LessonIndexQueue, Depends(get_lesson_index_queue)],
     phase: Annotated[Phase | None, Depends(read_phase)],
 ) -> LessonResponse:
@@ -108,10 +112,28 @@ async def create_lesson(
     if sort_order is None:
         sort_order = await lessons.next_sort_order(workspace.id)
     try:
+        source = await create_source_for_lesson(
+            sources,
+            workspace_id=workspace.id,
+            owner_id=user.id,
+            title=payload.title,
+            phase=phase,
+        )
+    except ReferenceSourceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except SupabaseRestError as exc:
+        if is_duplicate_key_error(exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Could not create that source. Try a different name.",
+            ) from exc
+        raise
+    try:
         row = await lessons.create(
             with_phase(
                 {
                     "workspace_id": workspace.id,
+                    "source_id": source["id"],
                     "title": payload.title,
                     "sort_order": sort_order,
                     "notes": payload.notes,
@@ -121,6 +143,7 @@ async def create_lesson(
             )
         )
     except SupabaseRestError as exc:
+        await sources.delete(str(source["id"]), workspace.id, user.id)
         if is_duplicate_key_error(exc):
             raise _duplicate_title() from exc
         raise

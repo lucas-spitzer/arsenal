@@ -2,9 +2,12 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
 from app.models.atlas import AnswerSubmitRequest, LeaderboardEntry
 from app.models.auth import CurrentUser
-from app.services.atlas import AtlasService, competition_closed
+from app.services.atlas import AtlasError, AtlasService, competition_closed
+from app.services.short_answer_grading import ShortAnswerGrade
 
 ENDS_AT = "2026-12-01T03:00:00+00:00"
 BEFORE_END = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
@@ -244,6 +247,91 @@ def test_wrong_answer_keeps_attempt_points_and_writes_no_events() -> None:
     assert atlas.attempt_updates == [{"correct_count": 3, "points_earned": 20}]
     assert "insert_score_events" not in atlas.calls
     assert result.lifetime_ap == 100
+
+
+SHORT_QUIZ = {
+    "id": "q-1",
+    "workspace_id": "ws-1",
+    "question": "What is friction?",
+    "question_type": "short_answer",
+    "subtype": "short_answer",
+    "options": [],
+    "correct_answer": "",
+    "explanation": "Friction resists motion.",
+    "evaluation_criteria": ["Names the force that resists action"],
+}
+
+
+def test_short_answer_exam_submit_stores_feedback(monkeypatch: pytest.MonkeyPatch) -> None:
+    atlas = _Atlas()
+    atlas.questions = [
+        {"quiz_id": "q-1", "question": SHORT_QUIZ["question"], "options": [], "subtype": "short_answer"},
+    ]
+    service, _assessments = _service(atlas, quiz=SHORT_QUIZ)
+
+    def grade(**kwargs: Any) -> ShortAnswerGrade:
+        assert kwargs["learner_answer"] == "Friction resists action."
+        return ShortAnswerGrade(
+            passed=True,
+            feedback="You named the resisting force.",
+            met_criteria=["Names the force that resists action"],
+            missed_criteria=[],
+        )
+
+    monkeypatch.setattr("app.services.atlas.grade_short_answer", grade)
+
+    result = asyncio.run(
+        service.submit_exam_answer(
+            user=STUDENT,
+            workspace_id="ws-1",
+            attempt_id="attempt-1",
+            payload=AnswerSubmitRequest(
+                quiz_id="q-1",
+                question=SHORT_QUIZ["question"],
+                options=[],
+                response="Friction resists action.",
+            ),
+        )
+    )
+
+    assert result.correct is True
+    assert result.feedback == "You named the resisting force."
+    assert result.explanation == "Friction resists motion."
+    assert result.points_total > 0
+    assert atlas.answers[-1]["response"] == "Friction resists action."
+    assert atlas.answers[-1]["feedback"] == "You named the resisting force."
+    assert atlas.answers[-1]["selected_index"] is None
+
+
+def test_short_answer_grading_failure_does_not_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    atlas = _Atlas()
+    atlas.questions = [
+        {"quiz_id": "q-1", "question": SHORT_QUIZ["question"], "options": [], "subtype": "short_answer"},
+    ]
+    service, _assessments = _service(atlas, quiz=SHORT_QUIZ)
+
+    def grade(**kwargs: Any) -> ShortAnswerGrade:
+        raise RuntimeError("grader down")
+
+    monkeypatch.setattr("app.services.atlas.grade_short_answer", grade)
+
+    with pytest.raises(AtlasError, match="Could not grade that answer"):
+        asyncio.run(
+            service.submit_exam_answer(
+                user=STUDENT,
+                workspace_id="ws-1",
+                attempt_id="attempt-1",
+                payload=AnswerSubmitRequest(
+                    quiz_id="q-1",
+                    question=SHORT_QUIZ["question"],
+                    options=[],
+                    response="Friction resists action.",
+                ),
+            )
+        )
+
+    assert atlas.answers == []
+    assert "insert_answer" not in atlas.calls
 
 
 def test_repeat_submit_returns_the_saved_result_without_writing() -> None:

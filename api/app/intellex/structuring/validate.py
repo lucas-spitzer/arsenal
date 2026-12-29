@@ -11,6 +11,8 @@ Checks (by re-reading the PDF text layer with PyMuPDF):
      heading may differ by one repeated letter ("EQUIPING" / "EQUIPPING").
      That spelling is replaced with the PDF's.
      A scan has no text layer to check, so those titles are kept as parsed.
+     A compressed PDF may keep text on some pages and flatten others to
+     images; titles on pages with no extractable text are kept as parsed.
   2. No known front/back-matter label (FOREWORD, NOTES, GLOSSARY, INDEX,
      REVIEW QUESTIONS...) survives as a chapter or section. Singular "Note"
      is a textbook subsection and is allowed.
@@ -27,9 +29,10 @@ import fitz  # PyMuPDF
 from app.intellex.structuring.models import Book, Chapter, Section
 
 _FRONT_BACK_LABELS = re.compile(
-    r"^(table of contents|contents|foreword|preface|dedication|acknowledge?ments?|"
-    r"notes\b|endnotes?|glossary|bibliography|references?|index|appendix\b|epilogue|"
-    r"afterword|about the author|review questions)",
+    r"^(?:table of contents|contents|foreword|preface|dedication|acknowledge?ments?|"
+    r"notes|endnotes?|glossary|bibliography|references?|index|"
+    r"appendix(?:\s+[a-z0-9]+)?|epilogue|afterword|about the author|review questions)"
+    r"\s*[:.]?\s*$",
     re.IGNORECASE,
 )
 
@@ -49,12 +52,26 @@ class StructureValidationError(RuntimeError):
     """Raised when the structured book disagrees with the source PDF."""
 
 
+_TAG_RE = re.compile(r"<[^>]+>")
+_TRAILING_PAREN_RE = re.compile(r"\s*\([^)]*\)\s*$")
+
+
 def _norm(text: str) -> str:
     text = _SUP_TAG_RE.sub("", text)
+    text = _TAG_RE.sub(" ", text)
     text = unicodedata.normalize("NFKD", text)
     text = text.encode("ascii", "ignore").decode("ascii")
     text = re.sub(r"[^a-z0-9 ]+", " ", text.lower())
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _title_needles(title: str) -> list[str]:
+    needles = [_norm(title)]
+    stripped = _TRAILING_PAREN_RE.sub("", title).strip()
+    extra = _norm(stripped)
+    if extra and extra not in needles:
+        needles.append(extra)
+    return [needle for needle in needles if needle]
 
 
 def layer_norm(text: str) -> str:
@@ -227,16 +244,22 @@ def _correct_title(title: str, page: int | None, pages: list[str]) -> str:
 
 
 def _near(title: str, page: int | None, pages: list[str]) -> bool:
-    needle = _norm(title)
-    if not needle:
+    needles = _title_needles(title)
+    if not needles:
         return True
     lo, hi = _page_bounds(page, len(pages))
-    return any(_contains_title(needle, pages[index]) for index in range(lo, hi))
+    return any(
+        _contains_title(needle, pages[index])
+        for needle in needles
+        for index in range(lo, hi)
+    )
 
 
 def _anywhere(title: str, pages: list[str]) -> bool:
-    needle = _norm(title)
-    return any(_contains_title(needle, page) for page in pages) if needle else True
+    needles = _title_needles(title)
+    if not needles:
+        return True
+    return any(_contains_title(needle, page) for needle in needles for page in pages)
 
 
 def _text_layer_empty(pages: list[str]) -> bool:
@@ -246,6 +269,16 @@ def _text_layer_empty(pages: list[str]) -> bool:
     layer for a title to be missing from.
     """
     return not any(pages)
+
+
+def _heading_page_text_missing(page: int | None, pages: list[str]) -> bool:
+    """True when the heading's own PDF page has no extractable text."""
+    if not isinstance(page, int):
+        return False
+    index = page - 1
+    if index < 0 or index >= len(pages):
+        return False
+    return not pages[index]
 
 
 def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
@@ -284,18 +317,30 @@ def validate_against_pdf(book: Book, pdf_bytes: bytes) -> dict[str, Any]:
         if _FRONT_BACK_LABELS.match(c.title.strip()):
             errors.append(f"Front/back-matter heading leaked as a CHAPTER: {c.title!r}")
         if not text_layer_empty and not _near(c.title, c.page, pages):
-            (warnings if _anywhere(c.title, pages) else errors).append(
-                f"Chapter {c.title!r} not found near p{c.page}"
-                + ("" if _anywhere(c.title, pages) else " in the PDF at all")
-            )
+            if _heading_page_text_missing(c.page, pages):
+                warnings.append(
+                    f"Chapter {c.title!r} on p{c.page} was not checked; "
+                    "that PDF page has no text layer."
+                )
+            else:
+                (warnings if _anywhere(c.title, pages) else errors).append(
+                    f"Chapter {c.title!r} not found near p{c.page}"
+                    + ("" if _anywhere(c.title, pages) else " in the PDF at all")
+                )
         for s in c.sections:
             if _FRONT_BACK_LABELS.match(s.title.strip()):
                 errors.append(f"Front/back-matter heading leaked as a SECTION: {s.title!r}")
             if not text_layer_empty and not _near(s.title, s.page, pages):
-                (warnings if _anywhere(s.title, pages) else errors).append(
-                    f"Section {s.title!r} not found near p{s.page}"
-                    + ("" if _anywhere(s.title, pages) else " in the PDF at all")
-                )
+                if _heading_page_text_missing(s.page, pages):
+                    warnings.append(
+                        f"Section {s.title!r} on p{s.page} was not checked; "
+                        "that PDF page has no text layer."
+                    )
+                else:
+                    (warnings if _anywhere(s.title, pages) else errors).append(
+                        f"Section {s.title!r} not found near p{s.page}"
+                        + ("" if _anywhere(s.title, pages) else " in the PDF at all")
+                    )
 
     n_headings = sum(1 + len(c.sections) for c in book.chapters)
     body = book.body_paragraph_count()

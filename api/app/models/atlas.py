@@ -47,9 +47,10 @@ class ExamAttemptResponse(BaseModel):
 class AnswerSubmitRequest(BaseModel):
     quiz_id: str
     question: str
-    options: list[str] = Field(min_length=1)
+    options: list[str] = Field(default_factory=list)
     selected_index: int | None = Field(default=None, ge=0)
     selected_indices: list[int] | None = None
+    response: str | None = None
 
 
 class PointsAwarded(BaseModel):

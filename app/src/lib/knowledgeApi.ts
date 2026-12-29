@@ -183,9 +183,8 @@ export function deleteKnowledgeProject(projectId: string): Promise<void> {
 }
 
 export type KnowledgeHome =
-  | { kind: 'book'; sourceId: string }
-  | { kind: 'lesson'; lessonId: string }
-  | { kind: 'lessons' }
+  | { kind: 'source'; sourceId: string }
+  | { kind: 'sources' }
 
 export function createKnowledgeProject(
   workspaceId: string,
@@ -194,8 +193,7 @@ export function createKnowledgeProject(
 ): Promise<KnowledgeProjectDetail> {
   const form = new FormData()
   form.set('title', input.title)
-  if (input.home.kind === 'book') form.set('source_id', input.home.sourceId)
-  else if (input.home.kind === 'lesson') form.set('lesson_id', input.home.lessonId)
+  if (input.home.kind === 'source') form.set('source_id', input.home.sourceId)
   else form.set('many_classes', 'true')
   for (const file of input.files) form.append('file', file)
   return postForm(withPhase(`/workspaces/${workspaceId}/knowledge-projects`, phase), form)

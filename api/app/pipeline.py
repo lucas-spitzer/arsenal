@@ -48,7 +48,7 @@ BASE_PIPELINE: list[dict[str, Any]] = [
         "type": "stage",
         "module": "intellex",
         "stage_id": "structure-document",
-        "stage_version": "1.5",
+        "stage_version": "1.6",
         "status": "pending",
     },
     {

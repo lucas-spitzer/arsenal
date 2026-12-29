@@ -24,9 +24,8 @@ import {
   libraryShelves,
   outputChipLabel,
   useOutputs,
-  type BookShelfKind,
-  type ClassShelfKind,
   type LibraryShelf,
+  type LibraryShelfKind,
   type LibraryShelfSort,
   type OutputItem,
 } from '../../lib/academyOutputs'
@@ -35,21 +34,16 @@ import { getArtifactDownloadUrl } from '../../lib/workspaceApi'
 import { Loader } from '../shared/Loader'
 import { useAcademyChrome } from './academyChromeContext'
 import { LibraryKindChips, OutputFilterBar } from './OutputFilterBar'
+import { StudyHead } from './StudySessionChrome'
 
-const BOOK_KIND_CHIPS = [
+const SOURCE_KIND_CHIPS = [
   { value: 'all' as const, label: 'All', icon: LayoutGrid },
   { value: 'book' as const, label: 'Book', icon: BookOpen },
   { value: 'audio' as const, label: 'Audio', icon: Headphones },
   { value: 'wiki' as const, label: 'Wiki', icon: BookMarked },
   { value: 'elo' as const, label: 'ELO', icon: Target },
-]
-
-const CLASS_KIND_CHIPS = [
-  { value: 'all' as const, label: 'All', icon: LayoutGrid },
-  { value: 'elo' as const, label: 'ELO', icon: Target },
   { value: 'quiz' as const, label: 'Quiz', icon: HelpCircle },
 ]
-import { StudyHead } from './StudySessionChrome'
 import { questionTileOpen, type AcademyPage, type AcademyScope } from './types'
 
 const KIND_META: Record<
@@ -164,25 +158,19 @@ export function LibraryView({
   const [player, setPlayer] = useState<{ title: string; url: string } | null>(null)
   const [playError, setPlayError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [bookKind, setBookKind] = useState<BookShelfKind>('all')
-  const [classKind, setClassKind] = useState<ClassShelfKind>('all')
+  const [kind, setKind] = useState<LibraryShelfKind>('all')
   const [sort, setSort] = useState<LibraryShelfSort>('name')
 
   const catalog = useMemo(
     () => libraryShelves(items, { search, sort }),
     [items, search, sort],
   )
-  const sections = useMemo(() => {
-    const next = libraryShelves(items, { search, bookKind, classKind, sort })
-    return {
-      books: floatFocusedShelves(next.books, focus),
-      classes: floatFocusedShelves(next.classes, focus),
-    }
-  }, [items, search, bookKind, classKind, sort, focus])
-  const visibleCount =
-    sections.books.reduce((total, shelf) => total + shelf.items.length, 0) +
-    sections.classes.reduce((total, shelf) => total + shelf.items.length, 0)
-  const shelfCount = sections.books.length + sections.classes.length
+  const shelves = useMemo(
+    () => floatFocusedShelves(libraryShelves(items, { search, kind, sort }), focus),
+    [items, search, kind, sort, focus],
+  )
+  const visibleCount = shelves.reduce((total, shelf) => total + shelf.items.length, 0)
+  const shelfCount = shelves.length
 
   const playAudiobook = async (item: OutputItem) => {
     setPlayError(null)
@@ -279,8 +267,8 @@ export function LibraryView({
         title="Library"
         description={
           isAdmin
-            ? 'Search, filter, and open every book, audio file, study material, wiki entry, ELO, question, and scenario in this workspace.'
-            : 'Search, filter, and open the books, audio, wiki entries, and ELOs in this workspace.'
+            ? 'Search, filter, and open every source, audio file, study material, wiki entry, ELO, question, and scenario in this workspace.'
+            : 'Search, filter, and open the sources, audio, wiki entries, and ELOs in this workspace.'
         }
         stats={[
           { value: visibleCount, label: 'outputs' },
@@ -293,34 +281,19 @@ export function LibraryView({
         onSearch={setSearch}
         sort={sort}
         onSort={setSort}
-        bookKind={bookKind}
-        classKind={classKind}
+        kind={kind}
         filters={
-          <>
-            <div className="lib__sheet-kinds">
-              <p className="lib__sheet-kinds-label">Books</p>
-              <LibraryKindChips
-                label="Book items"
-                value={bookKind}
-                onChange={setBookKind}
-                chips={BOOK_KIND_CHIPS}
-              />
-            </div>
-            <div className="lib__sheet-kinds">
-              <p className="lib__sheet-kinds-label">Classes</p>
-              <LibraryKindChips
-                label="Class items"
-                value={classKind}
-                onChange={setClassKind}
-                chips={CLASS_KIND_CHIPS}
-              />
-            </div>
-          </>
+          <LibraryKindChips
+            label="Source items"
+            value={kind}
+            onChange={setKind}
+            chips={SOURCE_KIND_CHIPS}
+          />
         }
         searchPlaceholder={
           isAdmin
-            ? 'Search questions, scenarios, wiki, books, audio, study material…'
-            : 'Search books, audio, wiki entries, and ELOs…'
+            ? 'Search questions, scenarios, wiki, sources, audio, study material…'
+            : 'Search sources, audio, wiki entries, and ELOs…'
         }
       />
 
@@ -335,7 +308,7 @@ export function LibraryView({
           <p className="lib__empty-title">Library unavailable</p>
           <p className="lib__empty-copy">{error}</p>
         </div>
-      ) : catalog.books.length === 0 && catalog.classes.length === 0 ? (
+      ) : catalog.length === 0 ? (
         <div className="lib__empty">
           <p className="lib__empty-title">No matching outputs</p>
           <p className="lib__empty-copy">
@@ -345,34 +318,17 @@ export function LibraryView({
       ) : (
         <div className="lib__sections">
           <ShelfSection
-            title="Books"
-            shelves={sections.books}
-            showEmpty={catalog.books.length > 0 && sections.books.length === 0}
-            emptyCopy="No matching books."
+            title="Sources"
+            shelves={shelves}
+            showEmpty={catalog.length > 0 && shelves.length === 0}
+            emptyCopy="No matching sources."
             chips={
               compact ? null : (
                 <LibraryKindChips
-                  label="Book items"
-                  value={bookKind}
-                  onChange={setBookKind}
-                  chips={BOOK_KIND_CHIPS}
-                />
-              )
-            }
-            {...tileActions}
-          />
-          <ShelfSection
-            title="Classes"
-            shelves={sections.classes}
-            showEmpty={catalog.classes.length > 0 && sections.classes.length === 0}
-            emptyCopy="No matching classes."
-            chips={
-              compact ? null : (
-                <LibraryKindChips
-                  label="Class items"
-                  value={classKind}
-                  onChange={setClassKind}
-                  chips={CLASS_KIND_CHIPS}
+                  label="Source items"
+                  value={kind}
+                  onChange={setKind}
+                  chips={SOURCE_KIND_CHIPS}
                 />
               )
             }

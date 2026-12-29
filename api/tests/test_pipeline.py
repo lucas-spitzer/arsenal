@@ -62,7 +62,7 @@ def test_structuring_stage_versions_are_current() -> None:
     normalize = next(step for step in pipeline if step["step"] == "normalize-document")
     structure = next(step for step in pipeline if step["step"] == "structure-document")
     assert normalize["stage_version"] == "1.1"
-    assert structure["stage_version"] == "1.5"
+    assert structure["stage_version"] == "1.6"
 
 
 def test_prepare_and_deconstruct_are_gone() -> None:
