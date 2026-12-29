@@ -33,21 +33,21 @@ function errorMessage(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback
 }
 
-export function KnowledgeWorkshop({ onShowStudy }: { onShowStudy: () => void }) {
+export function KnowledgeWorkshop({ onShowStudy, onShowContent }: { onShowContent: () => void; onShowStudy: () => void }) {
   const [view, setView] = useState<KnowledgeView>({ kind: 'list' })
   if (view.kind === 'project') {
     return (
       <KnowledgeProject
         projectId={view.id}
         onBack={() => setView({ kind: 'list' })}
-        onShowStudy={onShowStudy}
+        onShowStudy={onShowStudy} onShowContent={onShowContent}
       />
     )
   }
-  return <KnowledgeList onOpen={(id) => setView({ kind: 'project', id })} onShowStudy={onShowStudy} />
+  return <KnowledgeList onOpen={(id) => setView({ kind: 'project', id })} onShowStudy={onShowStudy} onShowContent={onShowContent} />
 }
 
-function ProductSwitch({ knowledge, onShowStudy }: { knowledge: boolean; onShowStudy: () => void }) {
+function ProductSwitch({ knowledge, onShowStudy, onShowContent }: { onShowContent: () => void; knowledge: boolean; onShowStudy: () => void }) {
   return (
     <div className="kproj-switch" role="tablist" aria-label="Forge Knowledge">
       <button type="button" role="tab" aria-selected={!knowledge} onClick={onShowStudy}>
@@ -56,6 +56,9 @@ function ProductSwitch({ knowledge, onShowStudy }: { knowledge: boolean; onShowS
       <button type="button" role="tab" aria-selected={knowledge} className="is-active">
         Knowledge
       </button>
+      <button type="button" role="tab" aria-selected={false} onClick={onShowContent}>
+        Content
+      </button>
     </div>
   )
 }
@@ -63,9 +66,11 @@ function ProductSwitch({ knowledge, onShowStudy }: { knowledge: boolean; onShowS
 function KnowledgeList({
   onOpen,
   onShowStudy,
+  onShowContent,
 }: {
   onOpen: (id: string) => void
   onShowStudy: () => void
+  onShowContent: () => void
 }) {
   const { activeWorkspace } = useWorkspace()
   const { phase } = usePhase()
@@ -94,7 +99,7 @@ function KnowledgeList({
           <div className="as-console__eyebrow">Knowledge</div>
           <h2>Design Forge</h2>
         </div>
-        <ProductSwitch knowledge onShowStudy={onShowStudy} />
+        <ProductSwitch knowledge onShowStudy={onShowStudy} onShowContent={onShowContent} />
       </header>
       <div className="as-console__scroll">
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -125,10 +130,12 @@ function KnowledgeProject({
   projectId,
   onBack,
   onShowStudy,
+  onShowContent,
 }: {
   projectId: string
   onBack: () => void
   onShowStudy: () => void
+  onShowContent: () => void
 }) {
   const { refresh } = useWorkspaceData()
   const [project, setProject] = useState<KnowledgeProjectDetail | null>(null)
@@ -198,7 +205,7 @@ function KnowledgeProject({
           <div className="as-console__eyebrow">Knowledge</div>
           <h2>Design Forge</h2>
         </div>
-        <ProductSwitch knowledge onShowStudy={onShowStudy} />
+        <ProductSwitch knowledge onShowStudy={onShowStudy} onShowContent={onShowContent} />
         <div className="dsn-header-actions">
           <button type="button" className="as-console__cta as-console__cta--ghost" onClick={onBack}>
             All projects

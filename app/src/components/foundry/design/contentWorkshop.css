@@ -1,0 +1,81 @@
+.shorts {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.shorts :is(label, summary, h3) {
+  display: block;
+  font-weight: 600;
+  margin: 16px 0 6px;
+}
+.shorts :is(input, select, textarea, button, details) {
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  padding: 10px;
+}
+.shorts :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+.shorts :is(option) {
+  color: CanvasText;
+  background: Canvas;
+}
+.shorts :is(button, summary) {
+  cursor: pointer;
+}
+.shorts button:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.shorts button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.shorts :is(button, a) {
+  display: inline-block;
+  margin: 10px 10px 0 0;
+}
+.shorts a {
+  color: inherit;
+  text-decoration: underline;
+}
+.shorts .short-row {
+  display: block;
+  text-align: left;
+  width: 100%;
+}
+.shorts pre {
+  white-space: pre-wrap;
+}
+.shorts :is(img, video, audio) {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  margin: 12px auto;
+}
+.shorts fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.shorts [role='alert'] {
+  border-left: 4px solid #df774b;
+  padding-left: 12px;
+}
+.short-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
+}
+.short-grid > * {
+  min-width: 0;
+}
