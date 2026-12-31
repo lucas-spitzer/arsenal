@@ -67,6 +67,7 @@ body:has(.as-console--academy),
 .as-flat { color: var(--color-gray); }
 
 .as-console {
+  --arsenal-loader-label: #9fb2bb;
   font-family: var(--as-plex);
   display: grid;
   grid-template-columns: 76px 1fr;
@@ -277,7 +278,7 @@ body:has(.as-console--academy),
   appearance: none; border: 1px solid var(--color-scarlet);
   background: var(--color-scarlet); color: #fff;
   font-family: var(--as-grotesk); font-weight: 600; letter-spacing: 0.04em;
-  padding: 10px 20px; border-radius: 8px; font-size: 0.86rem;
+  padding: 10px 20px; border-radius: var(--radius-md); font-size: 0.86rem;
 }
 .as-console__cta:hover { background: var(--color-dark-scarlet); border-color: var(--color-dark-scarlet); }
 .as-console__cta--ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,0.2); }
@@ -498,65 +499,6 @@ body:has(.as-console--academy),
   color: #8aa1ab; font-family: var(--as-mono); font-size: 0.82rem; padding: 24px;
 }
 
-/* Inline Foundry loading mark. Full-page and security loaders use their own patterns. */
-.as-console__loader {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 14px;
-}
-.as-console__loader-mark {
-  --as-loader-size: 88px;
-  width: var(--as-loader-size);
-  height: var(--as-loader-size);
-  display: grid;
-  place-items: center;
-}
-.as-console__loader--sm .as-console__loader-mark { --as-loader-size: 40px; }
-.as-console__loader-mark svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.as-console__loader-ring-track,
-.as-console__loader-ring-progress {
-  fill: none;
-  vector-effect: non-scaling-stroke;
-}
-.as-console__loader-ring-track {
-  stroke: rgba(132, 117, 78, 0.22);
-  stroke-width: 2;
-}
-.as-console__loader-ring-progress {
-  stroke: var(--color-gold);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 70 200;
-  transform-origin: 50px 50px;
-  animation: as-foundry-loader-ring 1.8s linear infinite;
-}
-.as-console__loader-cartridge {
-  fill: #f5f2e9;
-  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.08));
-}
-.as-console__loader-label {
-  font-family: var(--as-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--color-gold);
-}
-@keyframes as-foundry-loader-ring {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .as-console__loader-ring-progress { animation: none; }
-}
-
-/* console view toggle (grid vs list) — mirrors the Drive variant placement */
 .as-console__viewtoggle { display: flex; gap: 4px; margin-left: auto; }
 .as-console__viewbtn {
   width: 38px; height: 38px; border-radius: 8px;
@@ -1088,12 +1030,8 @@ a.as-console__elo-label:hover { color: var(--color-gold); }
 
 /* ---- academy mode (integrated shell) -------------------------------------- */
 .as-console--academy {
+  --arsenal-loader-label: var(--text-secondary);
   background: #fbfaf7;
-}
-
-.as-console--academy .as-console__loader-cartridge {
-  fill: var(--color-gold);
-  filter: none;
 }
 
 .as-console--academy .as-console__main {

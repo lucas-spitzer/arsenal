@@ -1,0 +1,55 @@
+/* Default loading indicator for Foundry and Academy. */
+.arsenal-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 14px;
+  text-align: center;
+}
+
+.arsenal-loader__mark {
+  display: block;
+  width: 56px;
+  color: var(--color-gold);
+}
+
+.arsenal-loader--sm .arsenal-loader__mark {
+  width: 30px;
+}
+
+.arsenal-loader__mark svg {
+  display: block;
+  width: 100%;
+}
+
+.arsenal-loader__cartridge {
+  fill: currentColor;
+  animation: arsenal-loader-cartridge 1.2s ease-in-out infinite;
+}
+
+.arsenal-loader__cartridge:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.arsenal-loader__cartridge:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes arsenal-loader-cartridge {
+  0%, 55%, 100% { opacity: 0.45; }
+  25% { opacity: 1; }
+}
+
+.arsenal-loader__label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--arsenal-loader-label, var(--text-secondary));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arsenal-loader__cartridge { animation: none; }
+}

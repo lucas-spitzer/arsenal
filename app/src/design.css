@@ -389,7 +389,7 @@ button.dsn-page__section:hover { background: rgba(132, 117, 78, 0.08); }
   background: var(--color-white);
   transform-origin: 0 0;
 }
-.dsn-preview > .as-console__loader { position: absolute; inset: 0; }
+.dsn-preview > .arsenal-loader { position: absolute; inset: 0; }
 
 .dsn-side { display: flex; flex-direction: column; gap: var(--space-4); }
 .dsn-side .dsn-alert { margin-bottom: 0; }
