@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useWorkspaceData } from '../../../features/workspace/workspaceDataContext'
 import { apiRequest } from '../../../lib/apiClient'
+import { Loader } from '../../shared/Loader'
 import './contentWorkshop.css'
 
 type Style = Record<string, string>
@@ -321,7 +322,7 @@ export function ContentWorkshop({ workspace, phase, study, knowledge }: Props) {
               </div>
             </>
           ) : (
-            !error && 'Loading shorts…'
+            !error && <Loader label="Loading shorts" size="sm" />
           )}
         </div>
       </div>
